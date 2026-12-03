@@ -76,3 +76,7 @@ npx supabase login     # 登录 Supabase
 
 - 数据库本地验证用 PGlite。
 - 设计取舍与 UI 取舍按 `coding-rules` 技能执行，注释按 `comment-rules` 技能执行（项目内已安装，见 `.agents/skills/`）。
+
+## 自动记录
+
+- 每轮改动完成后，询问是否把获得的新信息、新状态写入文档。
