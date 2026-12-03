@@ -1,5 +1,5 @@
 <template>
-  <ul class="space-y-1.5">
+  <ul ref="rootEl" class="space-y-1.5">
     <template v-for="item in visibleRows" :key="item.client_key || item.id">
       <li data-task-item :data-task-id="item.id" :data-task-selectable="item._isRef ? 'false' : null"
         :draggable="canDrag(item)"
@@ -77,6 +77,16 @@
                 {{ formatDuration(item.duration) }}h
               </span>
             </div>
+
+            <!-- 「后代最近截止」：淡化版截止胶囊，显示未完成子孙里时间最早的一条，点击跳到该任务 -->
+            <button v-if="editingId !== item.id && item._nearestDeadline" type="button"
+              class="chip gap-1 shrink-0 font-medium opacity-60 transition-opacity hover:opacity-100"
+              :class="deadlineChipClass(item._nearestDeadline.deadline)"
+              :title="`跳转到「${item._nearestDeadline.title}」（${formatDeadlineLabel(item._nearestDeadline.deadline)}）`"
+              :aria-label="`跳转到最近的后代任务「${item._nearestDeadline.title}」`"
+              @click.stop="jumpToNearestDescendant(item)">
+              <AppIcon name="clock" :size="10" />{{ formatDeadlineLabel(item._nearestDeadline.deadline) }}
+            </button>
           </div>
 
           <!-- 行内操作：回边行与实体行一致，写操作都落到真实任务 ID 上 -->
@@ -158,7 +168,8 @@ import DateTimePicker from '@/components/DateTimePicker.vue'
 import MiddleEllipsis from '@/components/MiddleEllipsis.vue'
 import { toDateTimeLocalValue, deadlineChipClass, formatDeadlineLabel } from '@/utils/deadline'
 import { draggingTodoId as draggingId, draggingParentTodoId, dropIndicator, resetDragState } from '@/utils/todoDrag'
-import { isTaskCollapsed, toggleTaskCollapsed } from '@/utils/taskCollapse'
+import { isTaskCollapsed, setTaskCollapsed, toggleTaskCollapsed } from '@/utils/taskCollapse'
+import { findNearestIncompleteDeadline } from '@/utils/taskGraph'
 
 const props = defineProps({
   node: Object,
@@ -302,7 +313,13 @@ const visibleRows = computed(() => {
       // 祖先本身被隐藏时不再画它那一层的竖线
       guides.push(Boolean(ancestor) && isItemVisible(ancestor) && hasNextSibling(ancestor))
     }
-    return { ...item, _guides: guides, _lastSibling: !hasNextSibling(item) }
+    return {
+      ...item,
+      _guides: guides,
+      _lastSibling: !hasNextSibling(item),
+      // 后代最近截止：父行上的淡化胶囊，收起的分支也要参与，因此走整棵渲染子树
+      _nearestDeadline: findNearestIncompleteDeadline(item)
+    }
   })
 })
 
@@ -326,6 +343,32 @@ const isItemExpanded = (item) => !isTaskCollapsed(item.id, (item._level || 0) > 
 
 const toggleExpand = (item) => {
   toggleTaskCollapsed(item.id, (item._level || 0) > 1)
+}
+
+const rootEl = ref(null)
+
+// 「后代最近截止」胶囊：展开沿途折叠的父级后选中目标，并把它滚到可视区
+const jumpToNearestDescendant = async (item) => {
+  const target = item._nearestDeadline
+  const targetRow = target ? flatMap.value.get(target.id) : null
+  if (!targetRow) return
+
+  // 从点击行到目标这一路的父级都要展开，否则目标行不会渲染出来
+  const chain = []
+  let current = targetRow
+  while (current && current.id !== item.id) {
+    chain.unshift(current)
+    current = current.parent_id == null ? null : flatMap.value.get(current.parent_id)
+  }
+  setTaskCollapsed(item.id, false)
+  chain.forEach((node) => setTaskCollapsed(node.id, false))
+
+  emitTaskSelected(selectableIdOf(targetRow))
+  await nextTick()
+
+  const row = [...(rootEl.value?.querySelectorAll('[data-task-item]') || [])]
+    .find((el) => el.dataset.taskId === String(targetRow.id))
+  row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
 const editingId = ref(null)

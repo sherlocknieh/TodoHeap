@@ -45,6 +45,28 @@ export const collectIncompleteTreeIds = (items, rootId) => {
     .filter((id) => byId.has(id) && !byId.get(id).completed_at)
 }
 
+// 父行「后代最近截止」: 在已展开的子树里找未完成、有截止时间且时间最早的后代。
+// 列表父任务用它渲染淡化胶囊, 点胶囊跳到这条任务; 只读渲染树, 不额外建索引
+export const findNearestIncompleteDeadline = (node) => {
+  if (!node) return null
+  let best = null
+
+  const walk = (nodes) => {
+    nodes.forEach((child) => {
+      if (!child.completed_at && child.deadline) {
+        const time = new Date(child.deadline).getTime()
+        if (Number.isFinite(time) && (!best || time < best.time)) {
+          best = { id: child.id, title: child.title || '', deadline: child.deadline, time }
+        }
+      }
+      walk(child.children || [])
+    })
+  }
+
+  walk(node.children || [])
+  return best && { id: best.id, title: best.title, deadline: best.deadline }
+}
+
 // 反向查找直接父节点; 一个任务可以有多个父节点
 export const findParentIds = (items, childId) => items
   .filter((item) => childIdsOf(item).includes(childId))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTaskForest, collectCascadeIds, collectDescendantIds, collectIncompleteTreeIds, expandRefOccurrences, filterTasksByTitle, findDeleteFocusId, withoutStaleTempChildIds, wouldCreateCycle } from './taskGraph'
+import { buildTaskForest, collectCascadeIds, collectDescendantIds, collectIncompleteTreeIds, expandRefOccurrences, filterTasksByTitle, findDeleteFocusId, findNearestIncompleteDeadline, withoutStaleTempChildIds, wouldCreateCycle } from './taskGraph'
 
 const sortFn = (a, b) => a.id - b.id
 const mapItem = (item) => ({ id: item.id, title: item.title })
@@ -427,5 +427,29 @@ describe('withoutStaleTempChildIds', () => {
 
     expect(withoutStaleTempChildIds(items)[0]).toBe(items[0])
     expect(withoutStaleTempChildIds(items)[1]).toBe(items[1])
+  })
+})
+
+describe('findNearestIncompleteDeadline', () => {
+  const tree = (children) => ({ id: 1, children })
+
+  it('取未完成后代里截止时间最早的一条，忽略已完成与无截止时间', () => {
+    const nearest = findNearestIncompleteDeadline(tree([
+      { id: 2, deadline: '2026-12-10T23:59:00Z', completed_at: '2026-12-01T00:00:00Z' },
+      { id: 3, title: '晚', deadline: '2026-12-20T23:59:00Z', children: [] },
+      {
+        id: 4, title: '早', deadline: '2026-12-05T23:59:00Z',
+        children: [{ id: 5, deadline: '2026-12-01T23:59:00Z', completed_at: '2026-12-02T00:00:00Z' }]
+      },
+      { id: 6, title: '无日期', children: [] }
+    ]))
+
+    expect(nearest).toEqual({ id: 4, title: '早', deadline: '2026-12-05T23:59:00Z' })
+  })
+
+  it('没有符合条件的后代时返回 null', () => {
+    expect(findNearestIncompleteDeadline(null)).toBeNull()
+    expect(findNearestIncompleteDeadline(tree([]))).toBeNull()
+    expect(findNearestIncompleteDeadline(tree([{ id: 2, completed_at: '2026-12-01T00:00:00Z' }]))).toBeNull()
   })
 })
