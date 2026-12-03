@@ -845,7 +845,7 @@ const moveTodo = async ({ id, targetId, position, sourceParentId, targetParentId
   }
 }
 
-// 脱离父任务：只摘掉这条父链接；最后一个父级被摘掉时任务回到顶层
+// 脱离当前父任务：只摘掉这条父链接；最后一个父级被摘掉时任务回到顶层
 const unlinkTask = async ({ parentId, childId }) => {
   if (childId == null) return
   const result = await todoStore.unlinkTodo(parentId, childId)
@@ -855,7 +855,7 @@ const unlinkTask = async ({ parentId, childId }) => {
   emit('task-selected', childId)
 
   emit('notify', {
-    message: '已脱离父任务',
+    message: '已脱离当前父任务',
     undo: () => {
       const actions = [todoStore.updateTodo(parentId, { child_ids: result.data.previousChildIds })]
       if (result.data.rootChildIds != null) {

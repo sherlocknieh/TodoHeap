@@ -139,7 +139,7 @@
                     </button>
                     <button v-if="!isDeleted" type="button"
                       class="mr-1 grid h-6 w-6 shrink-0 place-items-center rounded text-neutral-400 opacity-0 transition-opacity hover:bg-accent-100 hover:text-accent-800 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-accent-500/10 dark:hover:text-accent-200"
-                      title="脱离父任务" aria-label="脱离父任务" @click.stop="unlinkChild(child)">
+                      title="脱离当前父任务" aria-label="脱离当前父任务" @click.stop="unlinkChild(child)">
                       <AppIcon name="unlink" :size="13" />
                     </button>
                   </div>
@@ -336,7 +336,7 @@ const linkChild = async () => {
   linkTargetId.value = ''
 }
 
-// 脱离父任务：只摘掉这条父链接；最后一个父级被摘掉时子任务回到顶层
+// 脱离当前父任务：只摘掉这条父链接；最后一个父级被摘掉时子任务回到顶层
 const unlinkChild = async (child) => {
   if (!todo.value || isDeleted.value) return
   await todoStore.unlinkTodo(todo.value.id, child.id)

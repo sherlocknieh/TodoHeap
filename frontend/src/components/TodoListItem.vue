@@ -139,12 +139,12 @@
                   <AppIcon name="graph" :size="13" />
                   <span>在任务图中查看</span>
                 </button>
-                <!-- 「脱离父任务」：断开本行所在的父链接；最后一个父级被断开时任务回到顶层 -->
+                <!-- 「脱离当前父任务」：断开本行所在的父链接；最后一个父级被断开时任务回到顶层 -->
                 <button v-if="item._level > 0"
                   class="w-full px-2.5 py-1.5 flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-accent-50 dark:hover:bg-accent-500/10 transition-colors"
                   @click.stop="emitUnlink(item); closeMoreMenu()">
                   <AppIcon name="unlink" :size="13" />
-                  <span>脱离父任务</span>
+                  <span>脱离当前父任务</span>
                 </button>
                 <button
                   class="w-full px-2.5 py-1.5 flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"

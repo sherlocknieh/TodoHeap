@@ -149,6 +149,23 @@
               </DateTimePicker>
             </div>
           </foreignObject>
+          <!-- 「设置截止时间」：没有截止时在胶囊原位显示日历图标按钮，与任务行一致、常驻可点 -->
+          <foreignObject v-if="node.showCalendar" :x="node.deadlineX"
+            :y="(node.height - chipHeight) / 2" :width="node.deadlineWidth" :height="chipHeight"
+            class="overflow-visible" @pointerdown.stop @click.stop @dblclick.stop>
+            <div xmlns="http://www.w3.org/1999/xhtml"
+              class="flex h-full items-center justify-end">
+              <DateTimePicker :model-value="''" quick-dates @confirm="applyNodeDeadline(node, $event)">
+                <template #trigger="{ open, toggle }">
+                  <button type="button"
+                    class="grid h-5 w-5 place-items-center rounded-md text-neutral-400 transition-colors hover:bg-accent-50 hover:text-accent-800 dark:text-neutral-500 dark:hover:bg-accent-500/10 dark:hover:text-accent-200"
+                    title="设置截止时间" aria-label="设置截止时间" :aria-expanded="open" @click.stop="toggle">
+                    <AppIcon name="calendar" :size="12" />
+                  </button>
+                </template>
+              </DateTimePicker>
+            </div>
+          </foreignObject>
 
           <!-- 出边按钮：有子任务时是折叠开关（折叠显计数、展开显减号）；
                叶子节点悬停或选中时显示加号，离开后短暂保留，指针移向按钮时不会消失。
@@ -718,6 +735,8 @@ const controlPointFor = (height, selected) => {
 // 清除 × 悬停时直接盖在图标上，不额外占宽，正文按这个宽度避让
 const chipHeight = 20
 const chipChrome = 2 + 6 + 6 + 9 + 3
+// 「设置截止时间」日历图标按钮的占位：与胶囊同高，方形，无截止时顶替胶囊位置
+const calendarWidth = 20
 const textWidthFor = (hasCheckbox, deadlineWidth) => Math.max(fontSize * 4,
   nodeWidth - paddingX * 2 - (hasCheckbox ? checkboxReserve : 0) - moreReserve - deadlineWidth)
 // 胶囊右缘贴着三点按钮，与原先文字标签的位置一致
@@ -834,10 +853,14 @@ const measureNode = (raw) => {
     || (!raw.isRoot && isMultiSelected(raw.id))
   // 紧急度分级：已完成与根节点（没有勾选框）都不着色，无截止时也为 null
   const urgency = completed || raw.isRoot ? null : deadlineUrgency(raw.deadline)
-  // 截止胶囊：有截止就显示（与任务行一致），文案用同一套口语化标签，宽度按胶囊占位算出
+  // 截止胶囊：有截止就显示（与任务行一致），文案用同一套口语化标签，宽度按胶囊占位算出；
+  // 没有截止时留出日历图标按钮的位置（根节点两者都不显示）
   const deadlineLabel = raw.isRoot ? '' : formatDeadlineLabel(raw.deadline)
-  const deadlineWidth = deadlineLabel ? Math.ceil(chipChrome + chipTextWidth(deadlineLabel)) : 0
-  // 文字可用宽度：右侧让出更多操作按钮与截止胶囊，选中时不再重排
+  const showCalendar = !raw.isRoot && !deadlineLabel
+  const deadlineWidth = deadlineLabel
+    ? Math.ceil(chipChrome + chipTextWidth(deadlineLabel))
+    : (showCalendar ? calendarWidth : 0)
+  // 文字可用宽度：右侧让出更多操作按钮与截止胶囊/日历按钮，选中时不再重排
   const textWidth = textWidthFor(hasCheckbox, deadlineWidth)
   const lines = editingId.value === Number(raw.id)
     ? wrapLines(editingText.value, textWidth, Infinity)
@@ -854,6 +877,8 @@ const measureNode = (raw) => {
     // 勾选框描边与截止胶囊共用的紧急度分级，无截止日期为 null
     urgency,
     deadlineLabel,
+    // 无截止时显示的日历图标按钮，与胶囊共用同一块位置
+    showCalendar,
     // 胶囊在节点内的左上角与宽度：右缘固定，宽度随文案变化
     deadlineX: chipRight - deadlineWidth,
     deadlineWidth,

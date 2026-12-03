@@ -368,7 +368,7 @@ describe('expandRefOccurrences', () => {
     expect(ref.id).toBe('ref:2:3')
     expect(ref._isRef).toBe(true)
     expect(ref.children.map(node => node.id)).toEqual(['ref:2:3>4'])
-    // 复制出的行仍指向真实任务，脱离父任务用被引用任务那一侧的真实父级
+    // 复制出的行仍指向真实任务，脱离当前父任务用被引用任务那一侧的真实父级
     const clone = ref.children[0]
     expect(clone._isRef).toBe(true)
     expect(clone._refTargetId).toBe(4)
