@@ -11,21 +11,27 @@ describe('deadlineUrgency', () => {
     expect(deadlineUrgency('not-a-date', now)).toBe(null)
   })
 
-  it('逾期与一天内都为 critical', () => {
+  it('三天内（含刚过期）为 critical', () => {
     expect(deadlineUrgency(at('2026-11-18T09:00:00'), now)).toBe('critical')
     expect(deadlineUrgency(at('2026-11-20T23:59:00'), now)).toBe('critical')
     expect(deadlineUrgency(at('2026-11-21T23:59:00'), now)).toBe('critical')
+    expect(deadlineUrgency(at('2026-11-23T23:59:00'), now)).toBe('critical')
   })
 
-  it('三天内为 urgent，一周内为 soon', () => {
-    expect(deadlineUrgency(at('2026-11-22T09:00:00'), now)).toBe('urgent')
-    expect(deadlineUrgency(at('2026-11-23T23:59:00'), now)).toBe('urgent')
-    expect(deadlineUrgency(at('2026-11-24T09:00:00'), now)).toBe('soon')
-    expect(deadlineUrgency(at('2026-11-27T23:59:00'), now)).toBe('soon')
+  it('一周内为 urgent，一个月内为 soon（前后方向一致）', () => {
+    expect(deadlineUrgency(at('2026-11-24T09:00:00'), now)).toBe('urgent')
+    expect(deadlineUrgency(at('2026-11-27T23:59:00'), now)).toBe('urgent')
+    expect(deadlineUrgency(at('2026-11-28T09:00:00'), now)).toBe('soon')
+    expect(deadlineUrgency(at('2026-12-20T23:59:00'), now)).toBe('soon')
+    expect(deadlineUrgency(at('2026-11-16T09:00:00'), now)).toBe('urgent')
+    expect(deadlineUrgency(at('2026-11-13T09:00:00'), now)).toBe('urgent')
+    expect(deadlineUrgency(at('2026-11-12T09:00:00'), now)).toBe('soon')
+    expect(deadlineUrgency(at('2026-10-21T09:00:00'), now)).toBe('soon')
   })
 
-  it('一周以外不提示', () => {
-    expect(deadlineUrgency(at('2026-11-28T09:00:00'), now)).toBe(null)
+  it('更远的未来与过期超过一个月的任务不再强调', () => {
+    expect(deadlineUrgency(at('2026-12-21T09:00:00'), now)).toBe(null)
+    expect(deadlineUrgency(at('2026-10-19T09:00:00'), now)).toBe(null)
   })
 })
 
@@ -56,12 +62,23 @@ describe('formatDeadlineShort', () => {
 })
 
 describe('deadlineChipClass', () => {
-  it('按剩余天数分色：逾期红、3 天内橙、7 天内黄、更远蓝色', () => {
+  it('根据距今天数分色：3 天内（含刚过期）红、7 天内橙、30 天内黄、更远蓝', () => {
     expect(deadlineChipClass(at('2026-11-18T09:00:00'), now)).toContain('rose')
-    expect(deadlineChipClass(at('2026-11-20T23:59:00'), now)).toContain('amber')
-    expect(deadlineChipClass(at('2026-11-23T09:00:00'), now)).toContain('amber')
-    expect(deadlineChipClass(at('2026-11-24T09:00:00'), now)).toContain('yellow')
-    expect(deadlineChipClass(at('2026-11-27T23:59:00'), now)).toContain('yellow')
-    expect(deadlineChipClass(at('2026-11-28T09:00:00'), now)).toContain('blue')
+    expect(deadlineChipClass(at('2026-11-20T23:59:00'), now)).toContain('rose')
+    expect(deadlineChipClass(at('2026-11-23T09:00:00'), now)).toContain('rose')
+    expect(deadlineChipClass(at('2026-11-24T09:00:00'), now)).toContain('amber')
+    expect(deadlineChipClass(at('2026-11-27T23:59:00'), now)).toContain('amber')
+    expect(deadlineChipClass(at('2026-11-28T09:00:00'), now)).toContain('yellow')
+    expect(deadlineChipClass(at('2026-12-20T23:59:00'), now)).toContain('yellow')
+    expect(deadlineChipClass(at('2026-12-21T09:00:00'), now)).toContain('blue')
+  })
+
+  it('过期越久越淡：橙、黄，超过一个月转中性灰', () => {
+    expect(deadlineChipClass(at('2026-11-16T09:00:00'), now)).toContain('amber')
+    expect(deadlineChipClass(at('2026-11-13T09:00:00'), now)).toContain('amber')
+    expect(deadlineChipClass(at('2026-11-12T09:00:00'), now)).toContain('yellow')
+    const faded = deadlineChipClass(at('2026-10-19T09:00:00'), now)
+    expect(faded).toContain('neutral')
+    expect(faded).not.toContain('rose')
   })
 })

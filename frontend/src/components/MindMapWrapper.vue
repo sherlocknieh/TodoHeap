@@ -85,8 +85,8 @@
                     : 'fill-white dark:fill-neutral-900'
             ]" />
           <!-- 勾选框：点击切换完成状态，与列表视图的两态复选一致；
-               未完成时描边按紧急度着色（红=一天内/逾期、橙=三天内、蓝=一周内），
-               无截止或超过一周沿用中性灰，已完成仍是绿色实心 -->
+               未完成时描边按紧急度着色（红=三天内/刚过期、橙=一周内、黄=一个月内），
+               远处未来、过期超过一个月或无截止沿用中性灰，已完成仍是绿色实心 -->
           <g v-if="node.hasCheckbox" :transform="`translate(${paddingX} ${paddingTop + fontSize - 1})`"
             @pointerdown.stop @click.stop="toggleDone(node)">
             <rect :width="checkboxSize" :height="checkboxSize" :y="-checkboxSize + 3" rx="3.5"
@@ -1452,7 +1452,7 @@ watch(menuNodeId, (id) => {
   else document.addEventListener('pointerdown', onMenuOutside)
 })
 
-// 勾选框的紧急度描边：红=一天内（含逾期）、橙=三天内、黄=一周内，深色下同色系提亮
+// 勾选框的紧急度描边：红=三天内（含刚过期）、橙=一周内、黄=一个月内，深色下同色系提亮
 const URGENCY_CHECK_CLASS = {
   critical: 'stroke-rose-500 hover:stroke-rose-600 dark:stroke-rose-400 dark:hover:stroke-rose-300',
   urgent: 'stroke-amber-500 hover:stroke-amber-600 dark:stroke-amber-400 dark:hover:stroke-amber-300',
