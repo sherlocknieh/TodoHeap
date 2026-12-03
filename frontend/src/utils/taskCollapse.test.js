@@ -64,4 +64,17 @@ describe('taskCollapse', () => {
     expect(isTaskCollapsed(2)).toBe(false)
     expect(isTaskCollapsed('root')).toBe(true)
   })
+
+  it('清理时保留回边引用行按路径记录的折叠状态', async () => {
+    const { isTaskCollapsed, pruneTaskCollapseTree, setTaskCollapsed } = await load()
+
+    setTaskCollapsed('ref:1:2>3', true)
+    setTaskCollapsed(9, true)
+    pruneTaskCollapseTree([
+      { id: 1, children: [{ id: 2, _isRef: true, children: [] }] }
+    ])
+
+    expect(isTaskCollapsed('ref:1:2>3')).toBe(true)
+    expect(isTaskCollapsed(9)).toBe(false)
+  })
 })

@@ -66,6 +66,9 @@ export const toggleTaskCollapsed = (id, fallback = false) => {
   return next
 }
 
+// 列表里的回边引用行按引用路径（ref:…）单独记折叠状态，不属于真实任务 ID，清理时原样保留
+const isRefOccurrenceId = (id) => String(id).startsWith('ref:')
+
 // 删除任务后清掉对应的折叠记录，保留当前仍存在的任务与根节点
 export const pruneTaskCollapse = (ids, { keep = [] } = {}) => {
   const allowed = new Set([...ids].map(String))
@@ -74,17 +77,18 @@ export const pruneTaskCollapse = (ids, { keep = [] } = {}) => {
   const next = {}
   let changed = false
   Object.entries(collapsedTasks.value).forEach(([id, collapsed]) => {
-    if (allowed.has(id)) next[id] = collapsed
+    if (allowed.has(id) || isRefOccurrenceId(id)) next[id] = collapsed
     else changed = true
   })
   if (changed) collapsedTasks.value = next
 }
 
 // 从森林收集真实任务 ID 再清理；只有被保留节点时跳过，避免首屏数据未到时清空持久化状态
+// 列表树用 _isRef、任务图映射后的节点用 isRef，两种引用行都不计入真实任务
 export const pruneTaskCollapseTree = (forest, { keep = [] } = {}) => {
   const ids = new Set()
   const walk = (node) => {
-    if (node.isRef) return
+    if (node.isRef || node._isRef) return
     ids.add(String(node.id))
     ;(node.children || []).forEach(walk)
   }

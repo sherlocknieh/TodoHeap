@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTaskForest, collectCascadeIds, collectDescendantIds, collectIncompleteTreeIds, filterTasksByTitle, findDeleteFocusId, withoutStaleTempChildIds, wouldCreateCycle } from './taskGraph'
+import { buildTaskForest, collectCascadeIds, collectDescendantIds, collectIncompleteTreeIds, expandRefOccurrences, filterTasksByTitle, findDeleteFocusId, withoutStaleTempChildIds, wouldCreateCycle } from './taskGraph'
 
 const sortFn = (a, b) => a.id - b.id
 const mapItem = (item) => ({ id: item.id, title: item.title })
@@ -349,6 +349,65 @@ describe('filterTasksByTitle', () => {
     const result = filterTasksByTitle(tree, '目标')
 
     expect(result[0].children.map(node => node.id)).toEqual([2])
+  })
+})
+
+describe('expandRefOccurrences', () => {
+  const forestWithSharedTask = () => buildTaskForest([
+    { id: 1, title: '父一', child_ids: [3] },
+    { id: 2, title: '父二', child_ids: [3] },
+    { id: 3, title: '共享', child_ids: [4] },
+    { id: 4, title: '孙', child_ids: [] }
+  ], { mapItem, sortFn })
+
+  it('回边行复制出被引用任务的子级，行 id 带上引用路径', () => {
+    const forest = forestWithSharedTask()
+    const expanded = expandRefOccurrences(forest, forest)
+    const ref = expanded[1].children[0]
+
+    expect(ref.id).toBe('ref:2:3')
+    expect(ref._isRef).toBe(true)
+    expect(ref.children.map(node => node.id)).toEqual(['ref:2:3>4'])
+    // 复制出的行仍指向真实任务，脱离父任务用被引用任务那一侧的真实父级
+    const clone = ref.children[0]
+    expect(clone._isRef).toBe(true)
+    expect(clone._refTargetId).toBe(4)
+    expect(clone._realParentId).toBe(3)
+    expect(clone.title).toBe('孙')
+  })
+
+  it('不修改原森林：回边节点仍然没有子级', () => {
+    const forest = forestWithSharedTask()
+    expandRefOccurrences(forest, forest)
+
+    expect(forest[1].children[0].children).toEqual([])
+  })
+
+  it('不同父级下的引用路径不同，折叠互不影响', () => {
+    const forest = buildTaskForest([
+      { id: 1, title: '父一', child_ids: [3] },
+      { id: 2, title: '父二', child_ids: [3] },
+      { id: 5, title: '父三', child_ids: [3] },
+      { id: 3, title: '共享', child_ids: [] }
+    ], { mapItem, sortFn })
+
+    const expanded = expandRefOccurrences(forest, forest)
+    expect(expanded[1].children[0].id).toBe('ref:2:3')
+    expect(expanded[2].children[0].id).toBe('ref:5:3')
+  })
+
+  it('引用回到祖先时停止展开，历史环数据也能正常渲染', () => {
+    const forest = buildTaskForest([
+      { id: 1, title: 'A', child_ids: [2] },
+      { id: 2, title: 'B', child_ids: [1] }
+    ], { mapItem, sortFn })
+
+    const expanded = expandRefOccurrences(forest, forest)
+    const ref = expanded[0].children[0].children[0]
+
+    expect(ref._isRef).toBe(true)
+    expect(ref._refTargetId).toBe(1)
+    expect(ref.children).toEqual([])
   })
 })
 

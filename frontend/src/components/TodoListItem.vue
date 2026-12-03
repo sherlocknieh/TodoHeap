@@ -197,8 +197,9 @@ const emitCompleteTree = (item) => emit('complete-tree', selectableIdOf(item))
 const emitDeleteTodo = (id) => emit('delete-todo', id)
 // 选中与写操作共用真实任务 ID：回边行指向被引用的任务
 const selectableIdOf = (item) => (item._isRef ? item._refTargetId : item.id)
-// 回边行用渲染它的父级解除引用，实体子行用真实父级
-const emitUnlink = (item) => emit('unlink-task', { parentId: item.parent_id, childId: selectableIdOf(item) })
+// 回边行用渲染它的父级解除引用，实体子行用真实父级；
+// 引用行展开出的副本记着被引用任务那一侧的真实父级，避免把引用路径当成父级 ID
+const emitUnlink = (item) => emit('unlink-task', { parentId: item._realParentId ?? item.parent_id, childId: selectableIdOf(item) })
 const emitAddSubtask = (item) => {
   // 筛选结果是平铺列表，没有层级上下文，不从这里建子任务
   if (props.disableAddSubtask) return

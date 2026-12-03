@@ -97,6 +97,68 @@ export const filterTasksByTitle = (nodes, query) => {
   return filterTaskTree(nodes, (node) => (node.title || '').toLowerCase().includes(keyword))
 }
 
+// 列表视图把每个回边行展开成一棵独立子树：同一任务挂在不同父级下时都能各自展开/折叠。
+// 行 id 带上引用路径（ref:…>…），折叠状态按路径记录，互不影响；任务图仍只画单个回边节点。
+// 路径里再次遇到祖先说明是历史环数据，停止展开；行数超过上限时同样停在勾选圈。
+// 机制见 docs/src/content/docs/dev/logic/task-order.md
+const MAX_REF_OCCURRENCE_ROWS = 2000
+
+const indexRealNodes = (forest) => {
+  const byId = new Map()
+  const walk = (nodes) => (nodes || []).forEach((node) => {
+    if (node._isRef) return
+    byId.set(node.id, node)
+    walk(node.children)
+  })
+  walk(forest)
+  return byId
+}
+
+export const expandRefOccurrences = (nodes, forest = []) => {
+  const realById = indexRealNodes(forest)
+  let budget = MAX_REF_OCCURRENCE_ROWS
+
+  const cloneUnderRef = (node, occurrenceId, realParentId, path) => {
+    const targetId = node._isRef ? node._refTargetId : node.id
+    const target = realById.get(targetId)
+    const canExpand = Boolean(target) && !path.has(targetId) && budget > 0
+    if (canExpand) budget -= 1
+    const nextPath = canExpand ? new Set(path).add(targetId) : path
+    return {
+      ...node,
+      id: occurrenceId,
+      // 复制出的行按引用路径做渲染键，不沿用实体的 client_key，避免同一列表里出现重复 key
+      client_key: null,
+      _isRef: true,
+      _refTargetId: targetId,
+      _realParentId: realParentId,
+      children: canExpand
+        ? (target.children || []).map((child) => cloneUnderRef(child, `${occurrenceId}>${child.id}`, targetId, nextPath))
+        : []
+    }
+  }
+
+  const walk = (node, path) => {
+    if (!node._isRef) {
+      const nextPath = new Set(path).add(node.id)
+      return { ...node, children: (node.children || []).map((child) => walk(child, nextPath)) }
+    }
+
+    const target = realById.get(node._refTargetId)
+    const canExpand = Boolean(target) && !path.has(node._refTargetId) && budget > 0
+    if (canExpand) budget -= 1
+    const nextPath = canExpand ? new Set(path).add(node._refTargetId) : path
+    return {
+      ...node,
+      children: canExpand
+        ? (target.children || []).map((child) => cloneUnderRef(child, `${node.id}>${child.id}`, node._refTargetId, nextPath))
+        : []
+    }
+  }
+
+  return (nodes || []).map((node) => walk(node, new Set()))
+}
+
 // 服务端行里的负数子 ID 只可能是历史临时 ID 残留(临时 ID 从不落库), 不指向任何任务:
 // 保留下来会和客户端新生成的临时 ID 撞号, ID 替换时把别的父级改错, 表现为多出一条幽灵链接
 export const withoutStaleTempChildIds = (items) => items.map((item) => (

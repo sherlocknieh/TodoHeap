@@ -300,7 +300,7 @@ import { useTodoStore } from '@/stores/todos'
 import { useAuthStore } from '@/stores/auth'
 import { toDateTimeLocalValue, deadlineChipClass, formatDeadlineLabel } from '@/utils/deadline'
 import { flattenLeafTasks, flattenTasksByDeadline } from '@/utils/todoSort'
-import { filterTasksByTitle } from '@/utils/taskGraph'
+import { expandRefOccurrences, filterTasksByTitle } from '@/utils/taskGraph'
 import { formatCompletionTime, groupCompletedByDay } from '@/utils/completedGroups'
 import { pruneSelection, selectRange, toggleSelection } from '@/utils/taskSelection'
 import { listTreeOf } from '@/utils/rootTask'
@@ -407,7 +407,11 @@ const emptyFilterText = computed(() => {
 
 // 搜索：命中任务连同祖先链一起显示，父级只作上下文；不改变源顺序
 const matchesSearch = (node) => (node.title || '').toLowerCase().includes(searchQuery.value.trim().toLowerCase())
-const displayTree = computed(() => (isSearching.value ? filterTasksByTitle(sortedTree.value, searchQuery.value) : sortedTree.value))
+// 回边行在列表里复制成独立子树：同一任务在不同父级下都能单独展开/折叠，写操作仍落到真实任务 ID
+const displayTree = computed(() => {
+  const nodes = isSearching.value ? filterTasksByTitle(sortedTree.value, searchQuery.value) : sortedTree.value
+  return expandRefOccurrences(nodes, todoStore.treeNodes)
+})
 const searchMatchCount = computed(() => {
   const count = (nodes) => nodes.reduce((acc, node) => acc
     + (node._isRef || !matchesSearch(node) ? 0 : 1)
@@ -439,16 +443,16 @@ const countNodes = (list, matches = () => true) => list.reduce((acc, n) => acc
 const allCount = computed(() => countNodes(baseTree.value))
 const visibleCount = computed(() => countNodes(sortedTree.value))
 
-// 带子任务的可见行：快速添加栏的折叠开关按整张列表生效
+// 带子任务的可展开行：快速添加栏的折叠开关按整张列表生效；
+// 回边行复制出的引用行也计入，按各自的行 id（引用路径）独立折叠
 const foldableTasks = computed(() => {
   const list = []
   const walk = (nodes, level) => nodes.forEach((node) => {
-    if (node._isRef) return
     // 子任务全部完成时按叶子处理，不计入「展开/折叠全部」
     if (node.children?.some((child) => !child.completed_at)) list.push({ id: node.id, level })
     walk(node.children || [], level + 1)
   })
-  walk(sortedTree.value, 0)
+  walk(displayTree.value, 0)
   return list
 })
 
@@ -516,8 +520,11 @@ const handleRowClickCapture = (event) => {
 
   if (event.shiftKey && selectionAnchor.value) {
     const section = row.closest('[data-task-section]')
+    // 回边行不可选，连选只在本分区可选行之间取范围
     const keys = section
-      ? [...section.querySelectorAll('[data-task-item]')].map(el => String(el.dataset.taskId))
+      ? [...section.querySelectorAll('[data-task-item]')]
+        .filter(el => el.dataset.taskSelectable !== 'false')
+        .map(el => String(el.dataset.taskId))
       : []
     // 锚点已收起或不在同一分区时，按普通点击处理
     if (keys.includes(selectionAnchor.value)) {
