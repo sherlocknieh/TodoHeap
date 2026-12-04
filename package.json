@@ -2,7 +2,7 @@
   "name": "todoheap",
   "private": true,
   "scripts": {
-    "predev": "nub install --dir frontend && nub install --dir docs",
+    "predev": "node .scripts/check-env.mjs && nub install --dir frontend && nub install --dir docs",
     "dev": "concurrently \"nub run dev:web\" \"nub run dev:docs\"",
     "dev:web": "cd frontend && nub run dev",
     "dev:docs": "cd docs && nub run dev",

@@ -36,6 +36,7 @@ title: 关键词索引
 | 设置浮窗 / 设置弹窗 / 齿轮 | `pages/todo/Settings.vue`；`pages/Todo.vue`「设置浮窗」 | 地址栏 `tab` 参数控制，刷新可回到同一面板 |
 | 轻提示 / toast / 撤销提示 | `pages/Todo.vue` `const toast = ref`、「轻提示：删除、完成、批量操作后」 | 删除等操作后可从提示里撤销；链接提示额外提供「改为移动」按钮 |
 | 点空白关闭详情 / 点别处收起右栏 / 点画布收起侧栏 | `pages/Todo.vue`「点击中栏区域时关闭详情面板」、`handleCanvasBackgroundClick` | 浮起的侧栏与右栏点外部收起；画布自行阻止冒泡，空白点击由 `background-click` 事件补上，选中节点也会收起浮层导航 |
+| 白屏 / 打开是白屏 / 启动后一片空白 | `.scripts/check-env.mjs`「前端环境变量启动检查」；`lib/supabase.ts`「变量缺失时在此暴露原因」；[环境搭建](./setup.md)「应用打开后白屏」 | 缺 `frontend/.env.local` 的 `VITE_SUPABASE_*` 时启动即抛错，根 `nub run dev` 的 `predev` 会在终端提示 |
 
 ## 任务列表
 

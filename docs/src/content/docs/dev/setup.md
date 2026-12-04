@@ -45,7 +45,7 @@ cd ../docs && nub install
 nub install
 ```
 
-根目录 `nub run dev` 会先跑 `predev`（`nub install --dir frontend && nub install --dir docs`），依赖缺失时自动补齐；已是最新时约多花 2 秒。`nub run dev:web` / `dev:docs` 不经过 `predev`，需先自行安装。
+根目录 `nub run dev` 会先跑 `predev`（`node .scripts/check-env.mjs` 检查前端 Supabase 环境变量，再 `nub install --dir frontend && nub install --dir docs`），依赖缺失时自动补齐；已是最新时约多花 2 秒。环境变量缺失时终端会打印醒目提示并说明白屏原因，但不拦截启动。`nub run dev:web` / `dev:docs` 不经过 `predev`，需先自行安装。
 
 安装失败时用 `nub install --force` 强制重新解析并链接。
 
@@ -324,6 +324,10 @@ rm -rf node_modules nub.lock
 # 重新安装
 nub install
 ```
+
+### 问题：应用打开后白屏
+
+`frontend/.env.local` 缺少 `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUB_KEY` 时，`lib/supabase.ts` 在模块加载阶段抛错，Vue 不会挂载，页面只剩空白。根目录 `nub run dev` 的 `predev` 会先执行 `.scripts/check-env.mjs` 并在终端打印提示；按「[环境变量配置](#环境变量配置)」补齐后重启 dev。
 
 ### 问题：前端无法连接 Supabase
 
