@@ -39,14 +39,17 @@ cd frontend && nub install
 cd ../docs && nub install
 ```
 
-也可以只用根目录的脚本转发（根只安装 `concurrently`）：
+也可以只用根目录的脚本（根只安装 `concurrently`）：
 
 ```bash
 nub install
-
-# 安装失败时强制重新解析并链接
-nub install --force
 ```
+
+根目录 `nub run dev` 会先跑 `predev`（`nub install --dir frontend && nub install --dir docs`），依赖缺失时自动补齐；已是最新时约多花 2 秒。`nub run dev:web` / `dev:docs` 不经过 `predev`，需先自行安装。
+
+安装失败时用 `nub install --force` 强制重新解析并链接。
+
+`nub run` 本身不会安装依赖：脚本运行前只检查 `node_modules`，缺依赖时打印 `nub: dependencies may be out of date … Run nub install` 后照常执行，`verifyDepsBeforeRun` 的 `install` / `prompt` 值在 nub 中等同 `warn`。
 
 ## 启动前端开发服务器
 
