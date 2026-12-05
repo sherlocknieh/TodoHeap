@@ -2,8 +2,6 @@
 title: 常见问题 (FAQ)
 ---
 
-# 常见问题 (FAQ)
-
 快速解答常见问题。更多问题可通过[邮件](mailto:sherlocknieh@gmail.com)或[GitHub Issues](https://github.com/sherlocknieh/TodoHeap/issues)咨询。
 
 
