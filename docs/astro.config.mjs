@@ -70,6 +70,7 @@ export default defineConfig({
                 { label: '索引', slug: 'dev/logic' },
                 { label: '任务创建逻辑', slug: 'dev/logic/task-create' },
                 { label: '任务图布局逻辑', slug: 'dev/logic/mindmap-layout' },
+                { label: '任务图缩放手势与视口缩放', slug: 'dev/logic/mindmap-zoom-gestures' },
                 { label: '节点文字折行与节点高度', slug: 'dev/logic/mindmap-text-wrap' },
                 { label: '侧栏开合与窗口宽度', slug: 'dev/logic/layout-sidebar' },
                 { label: '详情右栏与任务图布局', slug: 'dev/logic/layout-detail-panel' },

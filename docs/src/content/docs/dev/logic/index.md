@@ -33,6 +33,7 @@ title: "逻辑文档"
 | [任务图拖拽命中与空隙预览](./graph-drag-hit.md) | 接触优先、子级列空隙命中父级、等尺寸虚节点与虚线预览、锚点插入的提交语义 |
 | [任务图删除后的焦点落点](./graph-delete-focus.md) | 删除后落到下一个兄弟、上一个兄弟或父任务，多父任务按展示父链取 |
 | [任务图坐标网格](./mindmap-coordinate-grid.md) | 世界坐标与视口换算、原点在根节点出边按钮、1/2/5 自适应刻度、底纹互斥与配色 |
+| [任务图缩放手势与视口缩放](./mindmap-zoom-gestures.md) | 滚轮与触摸板捏合灵敏度、手机双指捏合、Safari gesture 与误触抑制 |
 | [日期时间选择器](./date-time-picker.md) | 自建月历面板、值格式、定位与键盘、截止时间入口的预设与清除 |
 | [Markdown 编辑器的空引用块](./milkdown-empty-blockquote.md) | 空引用块删不掉的根因、自定义 keymap 的接管范围 |
 | [文档页标题](./docs-page-title.md) | Starlight 标题来源与正文一级标题的约定 |

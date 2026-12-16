@@ -4,10 +4,12 @@
     class="mindmap-canvas relative w-full h-full overflow-hidden outline-none select-none"
     :class="[panning || dragState.active ? 'cursor-grabbing' : marquee.active ? 'cursor-crosshair' : 'cursor-grab', dotGrid && 'mindmap-dots']"
     :style="dotGrid ? dotGridStyle : undefined"
-    @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointerdown.capture="onMarqueePointerDown"
-    @pointermove="onPointerMove"
-    @pointerup="endPan" @pointercancel="endPan" @pointerleave="onCanvasLeave" @click.stop="onCanvasClick"
-    @keydown="onKeydown" @paste="onPaste">
+    @wheel.prevent="onWheel" @gesturestart.prevent="onGestureStart" @gesturechange.prevent="onGestureChange"
+    @gestureend.prevent="onGestureEnd" @pointerdown.capture="onCanvasPointerDownCapture"
+    @pointermove.capture="onPinchPointerMove" @pointerup.capture="onPinchPointerEnd"
+    @pointercancel.capture="onPinchPointerEnd" @pointerdown="onPointerDown" @pointermove="onPointerMove"
+    @pointerup="endPan" @pointercancel="endPan" @pointerleave="onCanvasLeave"
+    @click.capture="onCanvasClickCapture" @click.stop="onCanvasClick" @keydown="onKeydown" @paste="onPaste">
     <svg class="block w-full h-full touch-none" :viewBox="`0 0 ${size.width} ${size.height}`">
       <defs>
         <!-- 箭头继承连线颜色；userSpaceOnUse 让箭头尺寸不随线宽变化 -->
@@ -1486,8 +1488,9 @@ const URGENCY_CHECK_CLASS = {
 
 // 根节点「全部任务」不是真实任务，选中状态只在图内维护
 const selectNode = (node, event) => {
-  // 拖拽建链接或框选松手后紧跟的 click 不应改变选中
-  if (Date.now() - lastDragEndAt < 250 || Date.now() - lastMarqueeEndAt < 250) return
+  // 拖拽建链接、框选或双指捏合松手后紧跟的 click 不应改变选中
+  if (Date.now() - lastDragEndAt < 250 || Date.now() - lastMarqueeEndAt < 250
+    || Date.now() - lastPinchEndAt < 250) return
 
   // 多选：根节点不参与；Shift 从锚点按图的可见顺序连选，Ctrl/⌘ 切换单个节点
   if (!node.isRoot && event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
@@ -2318,7 +2321,7 @@ const onKeydown = (event) => {
 // 点击空白画布取消选中：连线选中与节点选中一并清掉。
 // 拖动平移松手后浏览器仍会补发 click，这里按位移与时间窗识别并忽略，避免拖动画布丢选中
 const onCanvasClick = () => {
-  if (Date.now() - lastPanEndAt < 250) return
+  if (Date.now() - lastPanEndAt < 250 || Date.now() - lastPinchEndAt < 250) return
   selectedEdgeKey.value = null
   rootSelected.value = false
   clearMultiSelection()
@@ -2360,15 +2363,18 @@ const onWheel = (event) => {
   // 手动缩放/平移优先，打断正在进行的视口动画
   stopViewAnimation()
 
-  // 行模式滚轮（部分鼠标/触控板）的 delta 单位是行，换算成像素
-  const unit = event.deltaMode === 1 ? 16 : 1
+  // 行/页模式滚轮（部分鼠标与触控板）换算成像素
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (size.height || 800) : 1
+  const deltaX = event.deltaX * unit
+  const deltaY = event.deltaY * unit
 
   // 指针停在右下角视图控件上时按缩放处理（与 ± 按钮一致，围绕可见区中心）；
   // Ctrl/Cmd + 滚轮在任意位置缩放（触控板双指捏合也会带上 ctrlKey），
   // 其余位置沿用「选中项上缩放、空白处平移」的既有手势
   const onControls = event.target instanceof Element
     && !!event.target.closest('[data-mm-view-controls]')
-  if (event.ctrlKey || event.metaKey || onControls) {
+  const zoomModifier = event.ctrlKey || event.metaKey
+  if (zoomModifier || onControls) {
     wheelMode = 'zoom'
   } else if (wheelMode === null) {
     wheelMode = isOnSelection(event.target) ? 'zoom' : 'pan'
@@ -2379,16 +2385,22 @@ const onWheel = (event) => {
   wheelIdleTimer = setTimeout(resetWheelMode, 220)
 
   if (wheelMode === 'pan') {
-    view.x -= event.deltaX * unit
-    view.y -= event.deltaY * unit
+    view.x -= deltaX
+    view.y -= deltaY
     return
   }
+
+  // 触摸板捏合走 ctrlKey + 小增量 wheel，灵敏度比鼠标滚轮高一档，并限制单次跳变；
+  // 普通滚轮与 Ctrl+鼠标滚轮继续沿用原先的滚轮速率
+  const trackpadPinch = zoomModifier && event.deltaMode === 0 && Math.abs(event.deltaY) < 50
+  const zoomDelta = trackpadPinch ? Math.max(-40, Math.min(40, event.deltaY)) : deltaY
+  const zoomRate = trackpadPinch ? 0.01 : 0.0015
 
   // 以指针位置为中心缩放，避免缩放后视线漂移；在视图控件上则围绕可见区中心缩放
   const rect = el.getBoundingClientRect()
   const pointerX = onControls ? visibleWidth.value / 2 : event.clientX - rect.left
   const pointerY = onControls ? size.height / 2 : event.clientY - rect.top
-  const nextScale = Math.min(2.5, Math.max(0.15, view.scale * Math.exp(-event.deltaY * unit * 0.0015)))
+  const nextScale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.scale * Math.exp(-zoomDelta * zoomRate)))
   const ratio = nextScale / view.scale
 
   view.x = pointerX - (pointerX - view.x) * ratio
@@ -2401,6 +2413,22 @@ let panMoved = false
 // 本次平移是否从根节点按起：松手后按位移分派选中或平移
 let panFromRoot = false
 let lastPanEndAt = 0
+
+// 双指捏合手势：只跟踪从画布开始的触点；第二指落下时进入捏合，
+// 结束后等所有手指抬起再恢复单指操作，期间抑制合成点击
+const pinchPointers = new Map()
+const pinch = {
+  active: false,
+  ids: [],
+  startDistance: 1,
+  baseScale: 1,
+  worldX: 0,
+  worldY: 0
+}
+let lastPinchEndAt = 0
+let pinchSuppressUntilRelease = false
+// Safari 触摸板捏合使用 gesture 事件而不是带 ctrlKey 的 wheel
+let gestureBase = null
 
 // 只有 inside 才算「拖进节点」，槽位落点由虚节点提示，目标父节点高亮
 const isDropInside = (node) => dragState.targetId === node.id && dragState.dropPosition === 'inside'
@@ -2529,7 +2557,7 @@ const onTogglePointerDown = (event, node) => {
 // 拖拽结束后的 click 不再触发折叠或新建，避免拖完顺手多建一个任务
 // 有子任务时是折叠开关，叶子节点上用来新建子任务
 const onToggleClick = (node) => {
-  if (Date.now() - lastDragEndAt < 250) return
+  if (Date.now() - lastDragEndAt < 250 || Date.now() - lastPinchEndAt < 250) return
   if (node.childCount > 0) {
     toggleCollapse(node)
     return
@@ -2728,13 +2756,15 @@ const onDragMove = (event) => {
   updateDrag(event)
 }
 
-const onDragEnd = (event) => {
+const removeDragListeners = () => {
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', onDragEnd)
   window.removeEventListener('pointercancel', onDragEnd)
+}
 
+// 清掉拖拽状态并返回结束前的落点信息；双指捏合介入时不提交落点
+const resetDragState = (event) => {
   const { active, sourceId, targetId, dropPosition, moved, fromToggle, childBand } = dragState
-  const dragged = active && moved
   dragState.active = false
   dragState.sourceId = null
   dragState.targetId = null
@@ -2747,6 +2777,18 @@ const onDragEnd = (event) => {
   draggingLeafId.value = null
   // 松手后按指针位置重新判定加号，避免拉线结束时按钮状态停在源节点上
   if (event?.type === 'pointerup') updateLeafControlHover(event)
+  return { active, sourceId, targetId, dropPosition, moved, fromToggle, childBand }
+}
+
+const cancelDragForPinch = () => {
+  removeDragListeners()
+  resetDragState(null)
+}
+
+const onDragEnd = (event) => {
+  removeDragListeners()
+  const { active, sourceId, targetId, dropPosition, moved, fromToggle, childBand } = resetDragState(event)
+  const dragged = active && moved
   if (!dragged) return
 
   // 拖拽结束后紧跟的 click 不应再改变选中或触发折叠
@@ -2795,6 +2837,7 @@ const onDragEnd = (event) => {
 
 const onPointerDown = (event, fromRoot = false) => {
   if (event.button !== 0) return
+  if (pinch.active || pinchSuppressUntilRelease) return
   // 平移画布时收起更多操作菜单，避免菜单悬在原地
   closeNodeMenu()
   confirmUnlink.value = false
@@ -2811,6 +2854,7 @@ const onPointerDown = (event, fromRoot = false) => {
 }
 
 const onPointerMove = (event) => {
+  if (pinch.active || pinchSuppressUntilRelease) return
   updateLeafControlHover(event)
   // 框选期间只更新矩形与命中，不触发画布平移
   if (marquee.active) {
@@ -2945,6 +2989,170 @@ const onCanvasLeave = () => {
   if (!dragState.active) clearLeafControlHover()
 }
 
+// 双指捏合与触摸板 gesture：只跟踪从 SVG 画布内开始的触点，避免影响菜单与控件
+const isCanvasSvgTarget = (event) => event.target instanceof Element && !!event.target.closest('svg')
+
+const cancelActivePointerGestures = () => {
+  if (panning.value) {
+    panning.value = false
+    panMoved = false
+    panFromRoot = false
+  }
+  if (dragState.active) cancelDragForPinch()
+  if (marquee.active) {
+    marquee.active = false
+    marquee.startNodeKey = null
+    marquee.baseKeys = null
+    marquee.lastHitKey = null
+  }
+  closeNodeMenu()
+  confirmUnlink.value = false
+  stopViewAnimation()
+}
+
+const pinchPair = () => {
+  const entries = [...pinchPointers.entries()]
+  if (entries.length < 2) return null
+  const [[firstId, first], [secondId, second]] = entries
+  return { firstId, first, secondId, second }
+}
+
+// 两指落下开始捏合：记下两指中点对应的世界坐标与指距，供后续等比缩放并跟随中点平移
+const beginPinch = () => {
+  const el = container.value
+  const pair = pinchPair()
+  if (!el || !pair) return
+  cancelActivePointerGestures()
+  const rect = el.getBoundingClientRect()
+  const midX = (pair.first.x + pair.second.x) / 2 - rect.left
+  const midY = (pair.first.y + pair.second.y) / 2 - rect.top
+  pinch.ids = [pair.firstId, pair.secondId]
+  pinch.startDistance = Math.max(
+    Math.hypot(pair.second.x - pair.first.x, pair.second.y - pair.first.y),
+    1
+  )
+  pinch.baseScale = view.scale
+  pinch.worldX = (midX - view.x) / view.scale
+  pinch.worldY = (midY - view.y) / view.scale
+  pinch.active = true
+  pinchSuppressUntilRelease = false
+  hasInteracted = true
+  viewMode.value = null
+}
+
+const updatePinch = () => {
+  const el = container.value
+  const pair = pinchPair()
+  if (!el || !pair || !pinch.active) return
+  const rect = el.getBoundingClientRect()
+  const midX = (pair.first.x + pair.second.x) / 2 - rect.left
+  const midY = (pair.first.y + pair.second.y) / 2 - rect.top
+  const distance = Math.hypot(pair.second.x - pair.first.x, pair.second.y - pair.first.y)
+  const nextScale = Math.min(
+    ZOOM_MAX,
+    Math.max(ZOOM_MIN, pinch.baseScale * (distance / pinch.startDistance))
+  )
+  view.scale = nextScale
+  view.x = midX - pinch.worldX * nextScale
+  view.y = midY - pinch.worldY * nextScale
+}
+
+const trackPinchPointerDown = (event) => {
+  if (event.pointerType !== 'touch' || !isCanvasSvgTarget(event)) return false
+  if (pinchPointers.has(event.pointerId)) return true
+  if (pinchPointers.size >= 2) {
+    event.preventDefault()
+    event.stopPropagation()
+    return true
+  }
+  pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  if (pinchPointers.size < 2) return false
+  // 第二指落下：接管手势，不让它继续触发节点拖拽或画布平移
+  beginPinch()
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+
+const onCanvasPointerDownCapture = (event) => {
+  if (trackPinchPointerDown(event)) return
+  onMarqueePointerDown(event)
+}
+
+const onPinchPointerMove = (event) => {
+  if (event.pointerType !== 'touch' || !pinchPointers.has(event.pointerId)) return
+  pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  if (!pinch.active) return
+  updatePinch()
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+const onPinchPointerEnd = (event) => {
+  if (event.pointerType !== 'touch' || !pinchPointers.has(event.pointerId)) return
+  const wasPinching = pinch.active
+  const wasSuppressed = pinchSuppressUntilRelease
+  pinchPointers.delete(event.pointerId)
+  if (wasPinching) {
+    pinch.active = false
+    pinch.ids = []
+    lastPinchEndAt = Date.now()
+    pinchSuppressUntilRelease = pinchPointers.size > 0
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  if (pinchPointers.size === 0) pinchSuppressUntilRelease = false
+  if (wasSuppressed && !wasPinching) {
+    // 捏合后剩下的最后一指抬起也不产生点击
+    lastPinchEndAt = Date.now()
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
+
+// 捏合松手后紧随的 click 不再传给节点、折叠按钮或画布
+const onCanvasClickCapture = (event) => {
+  if (Date.now() - lastPinchEndAt >= 300) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+// Safari 触摸板捏合：gesture 的 scale 相对手势开始累计，锚定指针位置缩放
+const onGestureStart = (event) => {
+  const el = container.value
+  if (!el) return
+  closeNodeMenu()
+  confirmUnlink.value = false
+  hasInteracted = true
+  viewMode.value = null
+  stopViewAnimation()
+  resetWheelMode()
+  const rect = el.getBoundingClientRect()
+  const pointerX = Number.isFinite(event.clientX) ? event.clientX - rect.left : visibleWidth.value / 2
+  const pointerY = Number.isFinite(event.clientY) ? event.clientY - rect.top : size.height / 2
+  gestureBase = {
+    scale: view.scale,
+    worldX: (pointerX - view.x) / view.scale,
+    worldY: (pointerY - view.y) / view.scale
+  }
+}
+
+const onGestureChange = (event) => {
+  const el = container.value
+  if (!el || !gestureBase) return
+  const rect = el.getBoundingClientRect()
+  const pointerX = Number.isFinite(event.clientX) ? event.clientX - rect.left : visibleWidth.value / 2
+  const pointerY = Number.isFinite(event.clientY) ? event.clientY - rect.top : size.height / 2
+  const nextScale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, gestureBase.scale * (event.scale || 1)))
+  view.scale = nextScale
+  view.x = pointerX - gestureBase.worldX * nextScale
+  view.y = pointerY - gestureBase.worldY * nextScale
+}
+
+const onGestureEnd = () => {
+  gestureBase = null
+}
+
 let resizeObserver = null
 
 onMounted(() => {
@@ -2972,6 +3180,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', onDragEnd)
   window.removeEventListener('pointercancel', onDragEnd)
+  pinchPointers.clear()
+  pinch.active = false
+  pinchSuppressUntilRelease = false
+  gestureBase = null
 })
 
 // 只有布局方向切换会整体重排、需要重新适配；任务增删与折叠都是局部重排，
