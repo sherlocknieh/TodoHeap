@@ -577,7 +577,7 @@ const runToastAction = async () => {
 
 <template>
 	<!-- 主界面 -->
-	<div class="h-screen flex flex-col overflow-hidden">
+	<div class="h-full flex flex-col overflow-hidden">
 		<!-- 主内容区 -->
 		<div class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden">
 			<!-- 左侧活动栏：顶部 Logo 回主页，收起开关在底栏 -->
@@ -761,9 +761,9 @@ const runToastAction = async () => {
 			</div>
 		</div>
 
-		<!-- 底栏：导航开关、统计与同步状态排在同一行 -->
+		<!-- 底栏：导航开关、统计与同步状态排在同一行，底部让出手势条安全区 -->
 		<footer
-			class="h-8 shrink-0 border-t border-hairline bg-surface px-3 flex items-center justify-between gap-3 text-[11px] text-neutral-500 dark:border-hairline-dark dark:bg-surface-dark dark:text-neutral-400 select-none">
+			class="h-[calc(2rem+env(safe-area-inset-bottom,0px))] shrink-0 border-t border-hairline bg-surface px-3 pb-[env(safe-area-inset-bottom,0px)] flex items-center justify-between gap-3 text-[11px] text-neutral-500 dark:border-hairline-dark dark:bg-surface-dark dark:text-neutral-400 select-none">
 			<div class="flex items-center gap-2.5 min-w-0">
 				<!-- 导航开关：常驻底栏，收起后仍可从这里开回 -->
 				<button type="button"
@@ -809,7 +809,7 @@ const runToastAction = async () => {
 		<!-- 操作反馈：带撤销入口的轻提示 -->
 		<Transition name="fade">
 			<div v-if="toast.visible"
-				class="fixed bottom-24 left-1/2 z-50 flex max-w-[min(90vw,30rem)] -translate-x-1/2 items-center gap-3 panel px-3 py-2 shadow-lg">
+				class="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[min(90vw,30rem)] -translate-x-1/2 items-center gap-3 panel px-3 py-2 shadow-lg">
 				<span class="min-w-0 flex-1 truncate text-sm text-neutral-700 dark:text-neutral-300"
 					:title="toast.message">{{ toast.message }}</span>
 				<button v-if="toast.action" type="button"

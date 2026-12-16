@@ -58,9 +58,10 @@ html[data-theme='dark'] {
   color-scheme: dark;
 }
 
-/* 使应用程序占满视口高度 */
+/* 使应用程序占满动态视口高度，跟随手机浏览器地址栏收放 */
 html, body, #app {
   height: 100%;
+  height: 100dvh;
 }
 
 @layer base {

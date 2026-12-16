@@ -154,7 +154,7 @@ const handleOAuth = async (provider) => {
 
 <template>
   <!-- 登录/注册：表单收进独立卡片，与页面底色拉开层级 -->
-  <div class="min-h-screen flex items-center justify-center p-6 bg-canvas dark:bg-canvas-dark">
+  <div class="min-h-dvh flex items-center justify-center p-6 bg-canvas dark:bg-canvas-dark">
     <div class="w-full max-w-sm">
       <a :href="siteHomeUrl"
         class="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-accent-800 dark:hover:text-accent-300 transition-colors">

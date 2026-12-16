@@ -73,6 +73,7 @@ export default defineConfig({
                 { label: '节点文字折行与节点高度', slug: 'dev/logic/mindmap-text-wrap' },
                 { label: '侧栏开合与窗口宽度', slug: 'dev/logic/layout-sidebar' },
                 { label: '详情右栏与任务图布局', slug: 'dev/logic/layout-detail-panel' },
+                { label: '移动端视口与底部安全区', slug: 'dev/logic/mobile-viewport' },
                 { label: '主题切换逻辑', slug: 'dev/logic/theme-switching' },
                 { label: '任务表树状连线', slug: 'dev/logic/task-list-tree-lines' },
               ],

@@ -3,7 +3,7 @@
   <Teleport to="body" :disabled="!floating">
     <div :class="floating
       ? 'fixed inset-0 z-[80] flex items-center justify-center bg-neutral-950/45 p-4 backdrop-blur-sm'
-      : 'min-h-screen'" @click.self="floating && handleClose()">
+      : 'min-h-dvh'" @click.self="floating && handleClose()">
       <div :class="floating
         ? 'panel w-full max-w-4xl max-h-[85vh] overflow-y-auto p-6 shadow-xl'
         : 'w-full px-6 md:px-10 lg:px-16 py-8'">

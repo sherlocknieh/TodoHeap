@@ -14,6 +14,7 @@ title: "逻辑文档"
 | [完成任务树](./task-complete-tree.md) | 沿 `child_ids` 收集整棵子树、只写未完成的项、统一完成时刻与整批撤销 |
 | [侧栏开合与窗口宽度](./layout-sidebar.md) | 宽屏偏好与窄屏抽屉两套状态、resize 只关抽屉 |
 | [详情右栏与任务图布局](./layout-detail-panel.md) | 任务图下右栏浮层、宽度共享、视图控件与导图视野如何避让、为什么不用 Teleport |
+| [移动端视口与底部安全区](./mobile-viewport.md) | 动态视口 `dvh`、`viewport-fit=cover`、底栏与轻提示避让手势条安全区 |
 | [详情右栏的父链展示](./task-chain.md) | 展示主链与全部路径的口径、多父角标、溢出裁根侧、深度/条数封顶与成环停止 |
 | [环形依赖的写入拦截](./task-cycle-guard.md) | 成环判定、`updateTodo` 统一拦截、候选过滤、数据库触发器兜底与历史环兼容 |
 | [节点文字折行与节点高度](./mindmap-text-wrap.md) | 任务图节点文字的折行规则、像素量宽、编辑态撑高 |

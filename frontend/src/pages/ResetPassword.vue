@@ -65,7 +65,7 @@ const handleUpdatePassword = async () => {
 
 <template>
   <!-- 重置密码 -->
-  <div class="min-h-screen flex items-center justify-center p-6">
+  <div class="min-h-dvh flex items-center justify-center p-6">
     <div class="w-full max-w-sm">
       <router-link to="/login"
         class="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-accent-800 dark:hover:text-accent-200 transition-colors">

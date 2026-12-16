@@ -33,6 +33,7 @@ title: 关键词索引
 | 文档标题显示两遍 / 用户指南标题重复 / 页面标题重复 | `docs/src/content/docs/user/*.md` 的 `title` frontmatter；[文档页标题](./logic/docs-page-title.md)「标题来源」 | Starlight 已用 frontmatter 标题生成页面 H1，正文不应再写同名一级标题 |
 | 空引用块 / 引用块删不掉 / 引用删不掉 / 删不掉的引用 / blockquote | `components/MilkdownEditor.vue` `liftEmptyBlockquote` | Backspace/Delete 把空引用块里的空段落抬出，引用块随之消失；机制见[Markdown 编辑器的空引用块](./logic/milkdown-empty-blockquote.md) |
 | 底栏 / 状态栏 / 底部统计 / 进度条 | `pages/Todo.vue`「底栏统计」「底栏：导航开关、统计与同步状态」 | 根任务不计入统计 |
+| 底部被遮挡 / 手机浏览器底部被挡住 / 移动端底栏看不见 / 底部安全区 / 地址栏挡住底栏 / 手势条挡住底栏 | `frontend/src/style.css`「使应用程序占满动态视口高度」；`pages/Todo.vue`「底栏：导航开关、统计与同步状态排在同一行」；[移动端视口与底部安全区](./logic/mobile-viewport.md)「视口高度」「底部安全区与整屏页面」 | 应用占满动态视口 `dvh`，底栏与轻提示按 `env(safe-area-inset-bottom)` 避让手机浏览器工具栏与手势条 |
 | 同步状态 / 断线 / 待同步 / 已同步 | `pages/Todo.vue` `syncState`；`components/SyncStatusIndicator.vue`；`stores/schedules.js` `syncStatus` | 底栏常驻；日程右栏只在写入失败时显示，写入期间只置灰「保存」；优先级：断线 > 日程写入失败 > 待同步 > 同步中 > 已同步 |
 | 设置浮窗 / 设置弹窗 / 齿轮 | `pages/todo/Settings.vue`；`pages/Todo.vue`「设置浮窗」 | 地址栏 `tab` 参数控制，刷新可回到同一面板 |
 | 轻提示 / toast / 撤销提示 | `pages/Todo.vue` `const toast = ref`、「轻提示：删除、完成、批量操作后」 | 删除等操作后可从提示里撤销；链接提示额外提供「改为移动」按钮 |
