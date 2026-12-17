@@ -31,14 +31,15 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 工具 / 系统提示�
 
 ## 系统提示词
 
-「系统提示词」分区允许用户编辑内置系统提示词的角色定义（「你是 TodoHeap 的任务管理 Agent…」），保存后替换该段，时间、工具规则、应用设置规则等其余内置内容不受影响。
+「系统提示词」分区分为两个区域：
 
-- 默认文本为 `lib/agentPrompt.js` 的 `DEFAULT_ROLE_PROMPT`；编辑框始终预填当前生效的角色定义；
-- 内容存在 `user_settings.settings.systemPrompt`，与技能共用同一份用户设置 JSON；读写前先拉取最新值，避免覆盖其他字段；
-- 保存为空或与默认文本一致时不写入该字段，读取时回退到 `DEFAULT_ROLE_PROMPT`；
-- 编辑表单提供「恢复默认」把草稿还原为内置文本，保存后生效；
-- 状态与动作在 `stores/agent.js`：`systemPrompt`、`systemPromptError`、`saveSystemPrompt`，登录初始化时随技能一起加载；
-- Agent 工具 `update_system_prompt` 可修改角色定义（传空字符串恢复默认），属于 `CONFIRM_TOOLS`，需用户确认后才执行；`list_app_settings` 同时返回当前 `systemPrompt`；该工具只在设置读写与全能模式可用。
+1. **角色定义**（区域一）：内置角色定义（「你是 TodoHeap 的任务管理 Agent…」），可编辑替换，留空或恢复默认回到内置文本；存 `user_settings.settings.systemPrompt`，为空或与 `DEFAULT_ROLE_PROMPT` 一致时不写该字段。
+2. **自定义提示词**（区域二，日常主要编辑区）：用户自己的长期指令，追加在系统提示末尾（以「用户自定义系统提示词（优先遵守）」标注）；存 `user_settings.settings.customPrompt`，为空时不写该字段。
+
+- 默认角色文本为 `lib/agentPrompt.js` 的 `DEFAULT_ROLE_PROMPT`；拼接与归一化在 `normalizeSystemPrompt`、`resolveRolePrompt`、`normalizeCustomPrompt`、`formatCustomPrompt`；
+- 两个区域各自独立编辑保存，互不覆盖；与技能共用同一份用户设置 JSON，读写前先拉取最新值避免覆盖其他字段；
+- 状态与动作在 `stores/agent.js`：`systemPrompt`、`customPrompt`、`systemPromptError`、`saveSystemPrompt`、`saveCustomPrompt`，登录初始化时随技能一起加载；
+- Agent 工具 `update_system_prompt` 可分别传 `prompt`（角色定义，空串恢复默认）与 `custom_prompt`（自定义提示词，空串清空），属于 `CONFIRM_TOOLS`，需用户确认后才执行；`list_app_settings` 同时返回 `systemPrompt` 与 `customPrompt`；该工具只在设置读写与全能模式可用。
 
 ## 对话上下文面板
 

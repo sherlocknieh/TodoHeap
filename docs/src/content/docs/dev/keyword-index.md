@@ -20,6 +20,7 @@ title: 关键词索引
 | --- | --- | --- |
 | 活动栏 / 左侧图标条 / 最左边一竖条 | `pages/Todo.vue`「左侧活动栏」注释；`activeSection`、`activeView` | 清单、日程、AI、回收站的入口；收起后由底栏按钮开回 |
 | 侧栏 / 左栏 / 导航栏 / 抽屉 / 左侧面板透明 / 左栏半透明 / 毛玻璃 | `components/LeftSidebar.vue`「小屏浮层 / 大屏常驻左栏」「浮起的左栏」；`pages/Todo.vue`「宽屏侧栏是常驻栏」「窄屏侧栏是覆盖内容的抽屉」 | 宽屏常驻并可拖宽，窄屏与任务图是浮层抽屉，两套状态互不覆盖；浮层时点外部（含画布空白）收起；浮层态底色半透明并轻微模糊背后内容（`bg-surface/80` + `backdrop-blur-sm`），`md:` 以上常驻时恢复实底 |
+| 点编辑侧栏消失 / 点保存侧栏关闭 / 点取消侧栏收起 / 点按钮侧栏隐藏 | `pages/Todo.vue` `handleClickOutside`；`utils/eventPath.js` `isEventInside` | 冒泡前被点按钮已被重渲染移除，改用 `composedPath` 判定点击是否在侧栏内 |
 | 侧栏拉宽 / 拖宽度 / 拖到收起 | `components/LeftSidebar.vue`「右缘拖拽条」、`useResizablePanel`；`utils/resizablePanel.js` | 拖过最小宽度（200px）继续拖一段即收起 |
 | 技能区高度 / 上下拖动分隔条 / 技能栏太矮 | `components/LeftSidebar.vue`「技能：非首位展开时可拖拽调高」 | 分隔条在技能分组上缘；技能区排首位展开时占满高度，不显示分隔条 |
 | 地址栏 / 网址 / URL / 路由地址 / # 后面的路径 | `router/index.ts`「应用页：静态基路径已由 vite base 提供」；`frontend/vite.config.ts`「应用挂在文档站点的 /app/ 子路径」；[应用地址与路由前缀](./logic/app-url.md)「两段前缀各管一层」 | 静态前缀 `/TodoHeap/app/` + hash 视图名，如 `#/graph` |
@@ -109,7 +110,7 @@ title: 关键词索引
 | 会话列表 / 对话历史 / 新会话 | `components/LeftSidebar.vue`「对话会话：新建、切换、重命名、删除」 | 只显示时间与消息数 |
 | 重命名会话 / 删除会话 | `components/LeftSidebar.vue` `startSessionRename`、`deleteSession` | 行内图标按钮 |
 | 技能 / skill / 自定义指令 | `components/LeftSidebar.vue`「技能：非首位展开时可拖拽调高」、`startNewSkill`；`stores/agent.js` | 技能存 `user_settings.settings.skills`，只绑定工作模式 |
-| 系统提示词 / 角色定义 / 自定义系统提示 / 修改提示词 | `components/LeftSidebar.vue`「系统提示词：编辑内置角色定义」、`startEditSystemPrompt`；`lib/agentPrompt.js`；`lib/agentTools.js` `update_system_prompt` | 存 `user_settings.settings.systemPrompt`，保存后替换内置角色定义段，空值回退默认；AI 可通过 `update_system_prompt` 修改，需确认 |
+| 系统提示词 / 角色定义 / 自定义提示词 / 修改提示词 | `components/LeftSidebar.vue`「系统提示词：区域一为角色定义，区域二为自定义提示词」、`startEditRolePrompt`、`startEditCustomPrompt`；`lib/agentPrompt.js`；`lib/agentTools.js` `update_system_prompt` | 区域一角色定义存 `systemPrompt`（空值回退默认），区域二自定义提示词存 `customPrompt` 追加末尾；AI 通过 `update_system_prompt`（`prompt` / `custom_prompt`）修改，需确认 |
 | 技能挂载 / 切模式 | `components/LeftSidebar.vue` `attachSkill`、`modeLabel`；`lib/agentModes.js` | 点技能会切到它绑定的模式，指令随该轮消息下发 |
 | MCP 服务 / 外部工具 / 滴答清单连接 | `components/LeftSidebar.vue`「MCP 服务：非首位展开时使用统一高度」、`startNewMcp`；`lib/mcpServers.js` | 令牌只在请求内使用，不落库 |
 | 消息气泡 / 工具执行记录 / 请求详情 | `components/AgentChat.vue` `toolLabel`、`callSummary` | 请求详情保留系统提示与工具结果原文 |

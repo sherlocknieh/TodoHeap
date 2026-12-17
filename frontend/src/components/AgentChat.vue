@@ -639,8 +639,17 @@ const isModeSwitch = computed(() => agent.pendingApproval?.name === 'switch_mode
 // 改系统提示词需要确认，文案展示将写入的新角色定义
 const isSystemPromptEdit = computed(() => agent.pendingApproval?.name === 'update_system_prompt')
 const systemPromptPreview = computed(() => {
-  const value = String(agent.pendingApproval?.args?.prompt ?? '').trim()
-  return value || '（恢复内置默认角色定义）'
+  const args = agent.pendingApproval?.args || {}
+  const parts = []
+  if ('prompt' in args) {
+    const role = String(args.prompt ?? '').trim()
+    parts.push(role ? `角色定义：${role}` : '角色定义：恢复内置默认')
+  }
+  if ('custom_prompt' in args) {
+    const custom = String(args.custom_prompt ?? '').trim()
+    parts.push(custom ? `自定义提示词：${custom}` : '自定义提示词：清空')
+  }
+  return parts.join('\n') || '无变更'
 })
 // 外部 MCP 工具未声明只读时也要确认，文案与外置服务相关
 const isMcpCall = computed(() => isMcpToolName(agent.pendingApproval?.name))

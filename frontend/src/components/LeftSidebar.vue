@@ -82,35 +82,58 @@ const mcpFormError = ref('')
 // 令牌多数服务不需要，默认收起，已填过时展开以便查看
 const mcpTokenOpen = ref(false)
 
-// 系统提示词编辑器：未自定义时草稿填内置角色定义，保存后替换内置角色段
-const systemPromptDraft = ref('')
-const systemPromptEditing = ref(false)
-let systemPromptSnapshot = ''
+// 系统提示词编辑：区域一为角色定义，区域二为日常编辑的自定义提示词
+const rolePromptDraft = ref('')
+const rolePromptEditing = ref(false)
+let rolePromptSnapshot = ''
+const customPromptDraft = ref('')
+const customPromptEditing = ref(false)
+let customPromptSnapshot = ''
 
 const effectiveRolePrompt = computed(() => agent.systemPrompt || DEFAULT_ROLE_PROMPT)
 const hasCustomRolePrompt = computed(() => isCustomRolePrompt(agent.systemPrompt))
+const hasCustomPrompt = computed(() => Boolean(agent.customPrompt))
 
-const startEditSystemPrompt = () => {
+const startEditRolePrompt = () => {
   expandSection('systemPrompt')
-  systemPromptSnapshot = effectiveRolePrompt.value
-  systemPromptDraft.value = effectiveRolePrompt.value
-  systemPromptEditing.value = true
+  rolePromptSnapshot = effectiveRolePrompt.value
+  rolePromptDraft.value = effectiveRolePrompt.value
+  rolePromptEditing.value = true
 }
 
-const cancelSystemPrompt = () => {
-  systemPromptDraft.value = systemPromptSnapshot
-  systemPromptEditing.value = false
+const cancelRolePrompt = () => {
+  rolePromptDraft.value = rolePromptSnapshot
+  rolePromptEditing.value = false
 }
 
-const resetSystemPrompt = () => {
-  systemPromptDraft.value = DEFAULT_ROLE_PROMPT
+const resetRolePrompt = () => {
+  rolePromptDraft.value = DEFAULT_ROLE_PROMPT
 }
 
-const saveSystemPrompt = async () => {
-  const saved = await agent.saveSystemPrompt(systemPromptDraft.value)
-  systemPromptDraft.value = saved || DEFAULT_ROLE_PROMPT
-  systemPromptSnapshot = systemPromptDraft.value
-  systemPromptEditing.value = false
+const saveRolePrompt = async () => {
+  const saved = await agent.saveSystemPrompt(rolePromptDraft.value)
+  rolePromptDraft.value = saved || DEFAULT_ROLE_PROMPT
+  rolePromptSnapshot = rolePromptDraft.value
+  rolePromptEditing.value = false
+}
+
+const startEditCustomPrompt = () => {
+  expandSection('systemPrompt')
+  customPromptSnapshot = agent.customPrompt
+  customPromptDraft.value = agent.customPrompt
+  customPromptEditing.value = true
+}
+
+const cancelCustomPrompt = () => {
+  customPromptDraft.value = customPromptSnapshot
+  customPromptEditing.value = false
+}
+
+const saveCustomPrompt = async () => {
+  const saved = await agent.saveCustomPrompt(customPromptDraft.value)
+  customPromptDraft.value = saved
+  customPromptSnapshot = saved
+  customPromptEditing.value = false
 }
 
 
@@ -1026,7 +1049,7 @@ const switchView = (view) => {
           </div>
         </section>
 
-        <!-- 系统提示词：编辑内置角色定义，保存后替换该段；留空或恢复默认即回到内置文本 -->
+        <!-- 系统提示词：区域一为角色定义，区域二为自定义提示词 -->
         <section class="flex flex-col min-h-0"
           :class="sectionClass('systemPrompt')" :style="sectionStyle('systemPrompt')">
           <div :ref="sectionHeaderRef.systemPrompt" class="shrink-0 flex items-center gap-1 border-t border-hairline pl-1 pr-2 pt-2 dark:border-hairline-dark">
@@ -1034,40 +1057,74 @@ const switchView = (view) => {
               :aria-expanded="!collapsedSections.systemPrompt" @click="toggleSection('systemPrompt')">
               <AppIcon :name="collapsedSections.systemPrompt ? 'chevronRight' : 'chevronDown'" :size="12" class="opacity-70" />
               <span class="eyebrow">系统提示词</span>
-              <span v-if="hasCustomRolePrompt" class="font-mono text-[10px] text-neutral-400 dark:text-neutral-500">已自定义</span>
-            </button>
-            <button class="p-1 -mr-1 rounded text-neutral-400 hover:bg-accent-50 hover:text-accent-700 dark:hover:bg-accent-500/10 dark:hover:text-accent-300 transition-colors"
-              title="编辑系统提示词" @click="startEditSystemPrompt">
-              <AppIcon name="edit" :size="14" />
+              <span v-if="hasCustomRolePrompt || hasCustomPrompt" class="font-mono text-[10px] text-neutral-400 dark:text-neutral-500">已自定义</span>
             </button>
           </div>
 
-          <div :inert="collapsedSections.systemPrompt || undefined" class="flex-1 min-h-0 overflow-auto space-y-0.5">
-            <form v-if="systemPromptEditing" class="mx-2 mb-1.5 space-y-1.5 rounded-lg border border-hairline p-2 dark:border-hairline-dark"
-              @submit.prevent="saveSystemPrompt">
-              <textarea v-model="systemPromptDraft" rows="6"
-                class="field w-full resize-none px-1.5 py-1 text-xs leading-5"
-                :maxlength="MAX_SYSTEM_PROMPT"
-                placeholder="角色定义，例如：你是 TodoHeap 的任务管理 Agent…"></textarea>
-              <p v-if="agent.systemPromptError" class="text-[11px] text-rose-600 dark:text-rose-400">{{ agent.systemPromptError }}</p>
-              <div class="flex items-center gap-1.5">
-                <button type="button"
-                  class="rounded px-1.5 py-1 text-[11px] text-neutral-400 hover:text-accent-700 dark:hover:text-accent-300 transition-colors"
-                  title="恢复内置默认角色定义" @click="resetSystemPrompt">
-                  恢复默认
-                </button>
+          <div :inert="collapsedSections.systemPrompt || undefined" class="flex-1 min-h-0 overflow-auto space-y-1">
+            <!-- 区域一「角色定义」：内置角色段，可替换，留空或恢复默认回到内置文本 -->
+            <div class="mx-2 rounded-lg border border-hairline p-2 dark:border-hairline-dark">
+              <div class="mb-1 flex items-center gap-1">
+                <span class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">角色定义</span>
                 <div class="flex-1"></div>
-                <button type="button" class="btn-ghost text-xs" @click="cancelSystemPrompt">取消</button>
-                <button type="submit" class="btn-primary text-xs">保存</button>
+                <button v-if="!rolePromptEditing" type="button"
+                  class="p-0.5 rounded text-neutral-400 hover:text-accent-700 dark:hover:text-accent-300 transition-colors"
+                  title="编辑角色定义" @click="startEditRolePrompt">
+                  <AppIcon name="edit" :size="12" />
+                </button>
               </div>
-            </form>
+              <form v-if="rolePromptEditing" class="space-y-1.5" @submit.prevent="saveRolePrompt">
+                <textarea v-model="rolePromptDraft" rows="4"
+                  class="field w-full resize-none px-1.5 py-1 text-xs leading-5"
+                  :maxlength="MAX_SYSTEM_PROMPT"
+                  placeholder="角色定义，例如：你是 TodoHeap 的任务管理 Agent…"></textarea>
+                <div class="flex items-center gap-1.5">
+                  <button type="button"
+                    class="rounded px-1.5 py-1 text-[11px] text-neutral-400 hover:text-accent-700 dark:hover:text-accent-300 transition-colors"
+                    title="恢复内置默认角色定义" @click="resetRolePrompt">
+                    恢复默认
+                  </button>
+                  <div class="flex-1"></div>
+                  <button type="button" class="btn-ghost text-xs" @click="cancelRolePrompt">取消</button>
+                  <button type="submit" class="btn-primary text-xs">保存</button>
+                </div>
+              </form>
+              <p v-else class="whitespace-pre-wrap text-xs leading-5"
+                :class="hasCustomRolePrompt ? 'text-neutral-700 dark:text-neutral-300' : 'text-neutral-500 dark:text-neutral-400'">
+                {{ effectiveRolePrompt }}
+              </p>
+            </div>
 
-            <button v-else type="button"
-              class="mx-2 mb-1.5 block w-[calc(100%-1rem)] whitespace-pre-wrap rounded-lg border border-hairline px-2 py-1.5 text-left text-xs leading-5 hover:bg-accent-50/70 dark:border-hairline-dark dark:hover:bg-accent-500/[0.06]"
-              :class="hasCustomRolePrompt ? 'text-neutral-700 dark:text-neutral-300' : 'text-neutral-500 dark:text-neutral-400'"
-              title="编辑系统提示词" @click="startEditSystemPrompt">
-              {{ effectiveRolePrompt }}
-            </button>
+            <!-- 区域二「自定义提示词」：日常主要编辑区，追加在系统提示末尾 -->
+            <div class="mx-2 mb-1.5 rounded-lg border border-accent-200 p-2 dark:border-accent-500/30">
+              <div class="mb-1 flex items-center gap-1">
+                <span class="text-[11px] font-medium text-accent-700 dark:text-accent-300">自定义提示词</span>
+                <div class="flex-1"></div>
+                <button v-if="!customPromptEditing && agent.customPrompt" type="button"
+                  class="p-0.5 rounded text-neutral-400 hover:text-accent-700 dark:hover:text-accent-300 transition-colors"
+                  title="编辑自定义提示词" @click="startEditCustomPrompt">
+                  <AppIcon name="edit" :size="12" />
+                </button>
+              </div>
+              <form v-if="customPromptEditing" class="space-y-1.5" @submit.prevent="saveCustomPrompt">
+                <textarea v-model="customPromptDraft" rows="6"
+                  class="field w-full resize-none px-1.5 py-1 text-xs leading-5"
+                  :maxlength="MAX_SYSTEM_PROMPT"
+                  placeholder="写给 Agent 的长期指令，例如：回答时先列结论，再给理由"></textarea>
+                <div class="flex items-center gap-1.5">
+                  <div class="flex-1"></div>
+                  <button type="button" class="btn-ghost text-xs" @click="cancelCustomPrompt">取消</button>
+                  <button type="submit" class="btn-primary text-xs">保存</button>
+                </div>
+              </form>
+              <button v-else type="button"
+                class="block w-full whitespace-pre-wrap rounded px-1 py-0.5 text-left text-xs leading-5 transition-colors hover:bg-accent-50/70 dark:hover:bg-accent-500/[0.06]"
+                :class="hasCustomPrompt ? 'text-neutral-700 dark:text-neutral-300' : 'text-neutral-400 dark:text-neutral-500'"
+                title="编辑自定义提示词" @click="startEditCustomPrompt">
+                {{ hasCustomPrompt ? agent.customPrompt : '还没有自定义提示词，点击编辑' }}
+              </button>
+              <p v-if="agent.systemPromptError" class="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{{ agent.systemPromptError }}</p>
+            </div>
           </div>
         </section>
         </div>

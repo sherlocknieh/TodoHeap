@@ -437,10 +437,32 @@ describe('useAgentStore', () => {
     expect(mocks.chat.mock.calls[0][0].messages[0].content).toContain('你是 TodoHeap 的任务管理 Agent')
   })
 
+  it('自定义提示词追加在系统提示末尾，与角色定义分开保存', async () => {
+    mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.chat.mockResolvedValueOnce({ content: '好的', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    await vi.waitFor(() => expect(agent.skillsLoading).toBe(false))
+
+    const saved = await agent.saveCustomPrompt('回答时先列结论')
+    expect(saved).toBe('回答时先列结论')
+    expect(agent.customPrompt).toBe('回答时先列结论')
+    expect(mocks.saveUserSettings).toHaveBeenCalledWith('user-1',
+      expect.objectContaining({ customPrompt: '回答时先列结论' }))
+
+    await agent.send('你好')
+    const system = mocks.chat.mock.calls[0][0].messages[0].content
+    expect(system).toContain('你是 TodoHeap 的任务管理 Agent')
+    expect(system).toContain('用户自定义系统提示词（优先遵守）：')
+    expect(system).toContain('回答时先列结论')
+  })
+
   it('初始化时从用户设置恢复系统提示词', async () => {
     mocks.fetchUserSettings.mockResolvedValue({
       success: true,
-      data: { systemPrompt: '保持简短' }
+      data: { systemPrompt: '保持简短', customPrompt: '先给结论' }
     })
 
     const agent = useAgentStore()
@@ -448,6 +470,7 @@ describe('useAgentStore', () => {
     await vi.waitFor(() => expect(agent.skillsLoading).toBe(false))
 
     expect(agent.systemPrompt).toBe('保持简短')
+    expect(agent.customPrompt).toBe('先给结论')
   })
 
   it('模型调用失败后自动重试一次', async () => {

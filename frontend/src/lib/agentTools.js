@@ -358,10 +358,11 @@ export const AGENT_TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'update_system_prompt',
-      description: '修改系统提示词的角色定义（「你是…」），保存后替换内置角色段，下一条请求起生效；时间、工具规则与应用设置规则不受影响。传空字符串恢复内置默认。',
+      description: '修改系统提示词的任一区域，下一条请求起生效：prompt 为角色定义（「你是…」，空字符串恢复内置默认）；custom_prompt 为用户自定义提示词（日常主要编辑区，追加在系统提示末尾，空字符串清空）。两者可分别传，也可只传一个。',
       parameters: objectSchema({
-        prompt: text('新的角色定义全文；空字符串表示恢复内置默认')
-      }, ['prompt'])
+        prompt: text('角色定义全文；空字符串恢复内置默认。不传则不改'),
+        custom_prompt: text('用户自定义系统提示词全文；空字符串清空。不传则不改')
+      })
     }
   },
   {
@@ -1008,6 +1009,7 @@ export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llm
         settings: [...ui, ...model],
         calendar,
         systemPrompt: agentStore?.systemPrompt ?? '',
+        customPrompt: agentStore?.customPrompt ?? '',
         skills: (agentStore?.skills || []).map((skill) => ({
           id: skill.id,
           name: skill.name,
@@ -1073,9 +1075,17 @@ export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llm
 
     async update_system_prompt(args) {
       if (!agentStore?.saveSystemPrompt) throw new Error('系统提示词不可用')
-      if (!('prompt' in args)) throw new Error('缺少 prompt 参数')
-      const saved = await agentStore.saveSystemPrompt(args.prompt)
-      return { ok: true, systemPrompt: saved, custom: Boolean(saved) }
+      const touchRole = 'prompt' in args
+      const touchCustom = 'custom_prompt' in args
+      if (!touchRole && !touchCustom) throw new Error('缺少 prompt 或 custom_prompt 参数')
+      let role = agentStore.systemPrompt ?? ''
+      let custom = agentStore.customPrompt ?? ''
+      if (touchRole) role = await agentStore.saveSystemPrompt(args.prompt)
+      if (touchCustom) {
+        if (!agentStore.saveCustomPrompt) throw new Error('自定义系统提示词不可用')
+        custom = await agentStore.saveCustomPrompt(args.custom_prompt)
+      }
+      return { ok: true, systemPrompt: role, customPrompt: custom, custom: Boolean(role || custom) }
     },
 
     async rotate_calendar_feed() {

@@ -162,10 +162,15 @@ describe('createAgentToolRunner', () => {
         return skills.value.length < before
       }),
       systemPrompt: '',
+      customPrompt: '',
       saveSystemPrompt: vi.fn(async (value) => {
         const text = String(value ?? '').trim()
         agentStore.systemPrompt = text === '你是 TodoHeap 的任务管理 Agent，可以直接读写当前登录用户的全部数据：任务（树形结构与回收站）、日程事件，以及应用设置。' ? '' : text
         return agentStore.systemPrompt
+      }),
+      saveCustomPrompt: vi.fn(async (value) => {
+        agentStore.customPrompt = String(value ?? '').trim()
+        return agentStore.customPrompt
       })
     }
     todoStore = makeTodoStore([
@@ -455,16 +460,29 @@ describe('createAgentToolRunner', () => {
     const listed = await runner.run('list_app_settings', {})
     expect(listed.ok).toBe(true)
     expect(listed.systemPrompt).toBe('')
+    expect(listed.customPrompt).toBe('')
 
     const saved = await runner.run('update_system_prompt', { prompt: '你是任务教练。' })
     expect(saved.ok).toBe(true)
     expect(saved.systemPrompt).toBe('你是任务教练。')
     expect(agentStore.systemPrompt).toBe('你是任务教练。')
 
+    const custom = await runner.run('update_system_prompt', { custom_prompt: '回答先列结论' })
+    expect(custom.ok).toBe(true)
+    expect(custom.customPrompt).toBe('回答先列结论')
+    expect(agentStore.customPrompt).toBe('回答先列结论')
+    // 只改自定义提示词时角色定义保持不变
+    expect(agentStore.systemPrompt).toBe('你是任务教练。')
+
     const reset = await runner.run('update_system_prompt', { prompt: '' })
     expect(reset.ok).toBe(true)
     expect(reset.systemPrompt).toBe('')
-    expect(reset.custom).toBe(false)
+    expect(reset.custom).toBe(true)
+
+    const resetCustom = await runner.run('update_system_prompt', { custom_prompt: '' })
+    expect(resetCustom.ok).toBe(true)
+    expect(resetCustom.customPrompt).toBe('')
+    expect(resetCustom.custom).toBe(false)
 
     const missing = await runner.run('update_system_prompt', {})
     expect(missing.ok).toBe(false)

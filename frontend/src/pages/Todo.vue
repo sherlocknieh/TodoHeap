@@ -21,6 +21,7 @@ import {
 import Settings from '@/pages/todo/Settings.vue'
 import { settingsPanelOpen, isValidSettingsTab } from '@/utils/settingsPanel'
 import { persistedRef, useScrollMemory, SIDEBAR_FLOAT_BREAKPOINT } from '@/utils/uiState'
+import { isEventInNode, isEventInside } from '@/utils/eventPath'
 import { THEME_KEY, THEME_MODES, THEME_OPTIONS, normalizeThemeMode, nextThemeMode } from '@/utils/theme'
 import { childTitlesOf, nextTaskTitle } from '@/utils/taskTitle'
 import logoSrc from '@/assets/logo.svg'
@@ -468,30 +469,30 @@ watch(graphPanelInset, (value) => { detailPanelInset.value = value }, { immediat
 
 // 点击外部关闭用户菜单、主题菜单与浮层侧栏
 const handleClickOutside = (event) => {
-	if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
-		if (!event.target.closest('[data-user-menu-trigger]')) {
+	if (userMenuRef.value && !isEventInNode(event, userMenuRef.value)) {
+		if (!isEventInside(event, '[data-user-menu-trigger]')) {
 			showUserMenu.value = false
 		}
 	}
 	if (showThemeMenu.value) {
-		const insideMenu = themeMenuRef.value?.contains(event.target)
-		if (!insideMenu && !event.target.closest?.('[data-theme-toggle]')) {
+		const insideMenu = isEventInNode(event, themeMenuRef.value)
+		if (!insideMenu && !isEventInside(event, '[data-theme-toggle]')) {
 			showThemeMenu.value = false
 		}
 	}
 	if (showLeftSidebar.value && isSidebarFloating.value) {
-		const insideSidebar = event.target.closest?.('[data-left-sidebar]')
-		const insideRail = event.target.closest?.('[data-activity-rail]')
+		const insideSidebar = isEventInside(event, '[data-left-sidebar]')
+		const insideRail = isEventInside(event, '[data-activity-rail]')
 		if (!insideSidebar && !insideRail) {
 			showLeftSidebar.value = false
 		}
 	}
 	// 日程视图：点非日程区域清掉选中并收起右栏，宽屏停靠时同样生效
 	if (activeView.value === 'schedule' && selectedEventId.value != null) {
-		const insidePanel = event.target.closest?.('[data-detail-panel]')
-		const insideSchedule = event.target.closest?.('[data-keep-detail-panel]')
-		const insideTrigger = event.target.closest?.('[data-detail-panel-trigger]')
-		const insidePicker = event.target.closest?.('[data-date-picker-panel]')
+		const insidePanel = isEventInside(event, '[data-detail-panel]')
+		const insideSchedule = isEventInside(event, '[data-keep-detail-panel]')
+		const insideTrigger = isEventInside(event, '[data-detail-panel-trigger]')
+		const insidePicker = isEventInside(event, '[data-date-picker-panel]')
 		if (!insidePanel && !insideSchedule && !insideTrigger && !insidePicker) {
 			selectedEventId.value = null
 			closeDetailPanel()
@@ -500,10 +501,10 @@ const handleClickOutside = (event) => {
 	// 浮层右栏点击面板外收起；任务图里点画布由导图自己处理选中与关闭
 	// 日程列表项与新建入口会主动展开右栏，同一次点击不能又把它收起
 	if (showDetailPanel.value && isDetailPanelFloating.value) {
-		const insidePanel = event.target.closest?.('[data-detail-panel]')
-		const insideTrigger = event.target.closest?.('[data-detail-panel-trigger]')
-		const insideSchedule = event.target.closest?.('[data-keep-detail-panel]')
-		const insidePicker = event.target.closest?.('[data-date-picker-panel]')
+		const insidePanel = isEventInside(event, '[data-detail-panel]')
+		const insideTrigger = isEventInside(event, '[data-detail-panel-trigger]')
+		const insideSchedule = isEventInside(event, '[data-keep-detail-panel]')
+		const insidePicker = isEventInside(event, '[data-date-picker-panel]')
 		if (!insidePanel && !insideTrigger && !insideSchedule && !insidePicker) closeDetailPanel()
 	}
 }

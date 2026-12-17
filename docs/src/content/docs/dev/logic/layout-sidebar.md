@@ -35,6 +35,12 @@ title: "侧栏开合与窗口宽度"
 
 侧栏的两种形态也用底色区分：浮起的抽屉（任务图与 `md:` 以下）用 `bg-surface/80 backdrop-blur-sm`（暗色 `dark:bg-surface-dark/80`），留两成透明让下面的画布或清单隐约透上来，背后内容只做轻微模糊；`md:` 以上常驻时用 `md:bg-surface md:backdrop-blur-none md:dark:bg-surface-dark` 恢复实底，与右栏的 `floating` 规则一致。
 
+## 点击外部判定的时机
+
+浮层侧栏、浮层右栏与菜单的「点击外部关闭」监听挂在 `document` 的 `click` 上。点击侧栏内按钮时（如「编辑提示词」「保存」「取消」），处理函数会切换 `v-if` 状态，Vue 的重渲染微任务会在冒泡到 `document` 之前执行，被点按钮已从 DOM 移除，`event.target.closest(...)` 找不到 `[data-left-sidebar]`，于是被误判为点击外部而收起侧栏。
+
+判定统一走 `utils/eventPath.js` 的 `isEventInside` / `isEventInNode`：优先读取 `event.composedPath()`（事件派发时缓存的完整路径，包含已移除节点），读不到再回退 `closest` / `contains`。浮层侧栏、浮层右栏、用户菜单与主题菜单都用这套判定。
+
 ## 验证
 
 1. 宽屏收起侧栏，反复拖动窗口宽度（含跨越 768px），侧栏保持收起；
