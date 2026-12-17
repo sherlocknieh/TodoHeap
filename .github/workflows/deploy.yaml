@@ -21,13 +21,6 @@ jobs:
     # 操作系统环境
     runs-on: ubuntu-latest
     
-    # 部署环境设置
-    # 在仓库主页右下角显示部署记录
-    environment:
-      name: TodoHeap-Frontend-Deployment
-      # 在部署结果中显示 GitHub Pages 链接
-      url: ${{ steps.deployment.outputs.page_url }}
-    
     steps:
       - name: 访问项目代码
         uses: actions/checkout@v4
@@ -63,6 +56,13 @@ jobs:
         with:
           path: 'dist'
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: TodoHeap-Frontend-Deployment
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: 部署到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
