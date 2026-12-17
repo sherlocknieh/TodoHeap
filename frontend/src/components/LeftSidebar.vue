@@ -548,6 +548,9 @@ const handleReauthorize = (server) => {
   agent.reauthorizePreset(server.id)
 }
 
+// 「对话会话列表」：只显示已发过消息的会话，空的新对话不占记录
+const visibleSessions = computed(() => agent.sessions.filter((session) => session.messages.length > 0))
+
 // 会话列表只显示时间与消息数，按当天/更早两种格式
 const formatSessionTime = (iso) => {
   const date = new Date(iso)
@@ -761,11 +764,11 @@ const switchView = (view) => {
             </button>
           </div>
           <div :inert="collapsedSections.sessions || undefined" class="flex-1 min-h-0 overflow-auto space-y-0.5">
-            <p v-if="!agent.sessions.length" class="px-2 text-xs text-neutral-500 dark:text-neutral-400">
+            <p v-if="!visibleSessions.length" class="px-2 text-xs text-neutral-500 dark:text-neutral-400">
               还没有会话
             </p>
             <ul v-else class="space-y-0.5">
-              <li v-for="session in agent.sessions" :key="session.id"
+              <li v-for="session in visibleSessions" :key="session.id"
                 class="group flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
                 :class="session.id === agent.activeSessionId
                   ? 'bg-accent-100/80 dark:bg-accent-500/20'
