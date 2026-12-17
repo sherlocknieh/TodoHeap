@@ -43,6 +43,7 @@ export const SETTINGS_TOOLS = [
   'create_skill',
   'update_skill',
   'delete_skill',
+  'update_system_prompt',
   'rotate_calendar_feed',
   'disable_calendar_feed'
 ]

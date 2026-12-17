@@ -655,6 +655,29 @@ describe('useAgentStore', () => {
     expect(request.messages[0].content).toContain('只读模式')
   })
 
+  it('update_system_prompt 确认后生效，本轮后续请求改用新角色定义', async () => {
+    mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.chat
+      .mockResolvedValueOnce(toolCallResponse('update_system_prompt', { prompt: '你是任务教练，回答先给结论。' }))
+      .mockResolvedValueOnce({ content: '已更新。', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    agent.setMode('build')
+    const pending = agent.send('以后回答先给结论')
+
+    await vi.waitFor(() => expect(agent.pendingApproval).not.toBeNull())
+    expect(agent.pendingApproval.name).toBe('update_system_prompt')
+    agent.resolveApproval(true)
+    await pending
+
+    expect(agent.systemPrompt).toBe('你是任务教练，回答先给结论。')
+    expect(mocks.saveUserSettings).toHaveBeenCalledWith('user-1',
+      expect.objectContaining({ systemPrompt: '你是任务教练，回答先给结论。' }))
+    expect(mocks.chat.mock.calls[1][0].messages[0].content).toContain('你是任务教练，回答先给结论。')
+  })
+
   it('switch_mode 确认后本轮后续请求改用全能模式的完整工具集', async () => {
     // 方案文本与切换请求在同一条回复里发出，确认卡片随方案一起出现
     mocks.chat

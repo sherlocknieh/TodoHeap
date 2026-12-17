@@ -25,8 +25,8 @@ export const DESTRUCTIVE_TOOLS = new Set([
   'delete_skill'
 ])
 
-// 需要用户确认但不属于破坏性操作：切换模式会改变后续可用的工具范围
-export const CONFIRM_TOOLS = new Set(['switch_mode'])
+// 需要用户确认但不属于破坏性操作：切换模式与改系统提示词都会影响后续回复
+export const CONFIRM_TOOLS = new Set(['switch_mode', 'update_system_prompt'])
 
 // 需要用户选择：由界面弹出选项面板，点选结果直接作为工具结果返回
 export const CHOICE_TOOLS = new Set(['ask_user'])
@@ -301,7 +301,7 @@ export const AGENT_TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'list_app_settings',
-      description: '列出可修改的应用设置及当前值：界面偏好、模型参数、日历订阅与技能。修改前先调用它确认键名与取值范围。',
+      description: '列出可修改的应用设置及当前值：界面偏好、模型参数、日历订阅、技能与系统提示词。修改前先调用它确认键名与取值范围。',
       parameters: objectSchema({})
     }
   },
@@ -357,6 +357,16 @@ export const AGENT_TOOL_DEFINITIONS = [
   {
     type: 'function',
     function: {
+      name: 'update_system_prompt',
+      description: '修改系统提示词的角色定义（「你是…」），保存后替换内置角色段，下一条请求起生效；时间、工具规则与应用设置规则不受影响。传空字符串恢复内置默认。',
+      parameters: objectSchema({
+        prompt: text('新的角色定义全文；空字符串表示恢复内置默认')
+      }, ['prompt'])
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'rotate_calendar_feed',
       description: '重新生成日历订阅令牌，旧订阅链接立即失效。',
       parameters: objectSchema({})
@@ -399,6 +409,7 @@ export const AGENT_TOOL_LABELS = {
   create_skill: '新建技能',
   update_skill: '修改技能',
   delete_skill: '删除技能',
+  update_system_prompt: '修改系统提示词',
   rotate_calendar_feed: '重置日历订阅',
   disable_calendar_feed: '关闭日历订阅'
 }
@@ -972,6 +983,7 @@ export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llm
         ok: true,
         settings: [...ui, ...model],
         calendar,
+        systemPrompt: agentStore?.systemPrompt ?? '',
         skills: (agentStore?.skills || []).map((skill) => ({
           id: skill.id,
           name: skill.name,
@@ -1033,6 +1045,13 @@ export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llm
       if (!current) throw new Error(`技能 ${args.id} 不存在`)
       if (!agentStore.deleteSkill(current.id)) throw new Error('技能删除失败')
       return { ok: true, deleted: { id: current.id, name: current.name } }
+    },
+
+    async update_system_prompt(args) {
+      if (!agentStore?.saveSystemPrompt) throw new Error('系统提示词不可用')
+      if (!('prompt' in args)) throw new Error('缺少 prompt 参数')
+      const saved = await agentStore.saveSystemPrompt(args.prompt)
+      return { ok: true, systemPrompt: saved, custom: Boolean(saved) }
     },
 
     async rotate_calendar_feed() {

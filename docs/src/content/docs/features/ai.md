@@ -26,7 +26,8 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 系统提示词」四�
 - 内容存在 `user_settings.settings.systemPrompt`，与技能共用同一份用户设置 JSON；读写前先拉取最新值，避免覆盖其他字段；
 - 保存为空或与默认文本一致时不写入该字段，读取时回退到 `DEFAULT_ROLE_PROMPT`；
 - 编辑表单提供「恢复默认」把草稿还原为内置文本，保存后生效；
-- 状态与动作在 `stores/agent.js`：`systemPrompt`、`systemPromptError`、`saveSystemPrompt`，登录初始化时随技能一起加载。
+- 状态与动作在 `stores/agent.js`：`systemPrompt`、`systemPromptError`、`saveSystemPrompt`，登录初始化时随技能一起加载；
+- Agent 工具 `update_system_prompt` 可修改角色定义（传空字符串恢复默认），属于 `CONFIRM_TOOLS`，需用户确认后才执行；`list_app_settings` 同时返回当前 `systemPrompt`；该工具只在设置读写与全能模式可用。
 
 ## 对话上下文面板
 

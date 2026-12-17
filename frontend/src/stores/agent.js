@@ -103,7 +103,7 @@ ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selecte
 
 应用设置规则：
 - 改设置前先调用 list_app_settings 确认键名与当前值，不要猜键名。
-- 可改：界面偏好（任务图方向、侧栏与详情面板开关、列表是否显示已完成）、模型参数（temperature）、技能（增删改）、日历订阅（重置或关闭）。
+- 可改：界面偏好（任务图方向、侧栏与详情面板开关、列表是否显示已完成）、模型参数（temperature）、技能（增删改）、系统提示词角色定义（update_system_prompt）、日历订阅（重置或关闭）。
 - 不可改：模型服务商、Base URL、API Key、账户密码与账号本身。用户要求这些时说明需要本人到设置页操作。
 - 用户说"把界面调成…""以后都用…"这类偏好时，直接改对应设置并说明改了什么。`
 
@@ -859,6 +859,8 @@ export const useAgentStore = defineStore('agent', () => {
           addSkill,
           updateSkill,
           deleteSkill,
+          saveSystemPrompt,
+          get systemPrompt() { return systemPrompt.value },
           // 工具发起的切换记为临时放开，界面手动切换不算
           setMode: (modeId) => {
             const before = activeMode.value

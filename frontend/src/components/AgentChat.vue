@@ -636,6 +636,12 @@ const approvalDescription = computed(() => {
 
 // 切换模式不是破坏性操作，确认文案要说清影响范围
 const isModeSwitch = computed(() => agent.pendingApproval?.name === 'switch_mode')
+// 改系统提示词需要确认，文案展示将写入的新角色定义
+const isSystemPromptEdit = computed(() => agent.pendingApproval?.name === 'update_system_prompt')
+const systemPromptPreview = computed(() => {
+  const value = String(agent.pendingApproval?.args?.prompt ?? '').trim()
+  return value || '（恢复内置默认角色定义）'
+})
 // 外部 MCP 工具未声明只读时也要确认，文案与外置服务相关
 const isMcpCall = computed(() => isMcpToolName(agent.pendingApproval?.name))
 
@@ -936,6 +942,12 @@ onUnmounted(() => {
             <p class="mt-0.5 text-xs leading-5 text-neutral-500 dark:text-neutral-400">
               {{ agent.pendingApproval.args?.reason || 'Agent 请求切换工作模式。' }}
               {{ modeSwitchHint }}
+            </p>
+          </template>
+          <template v-else-if="isSystemPromptEdit">
+            <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">修改系统提示词？</p>
+            <p class="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-neutral-500 dark:text-neutral-400">
+              确认后新的角色定义立即生效，并在下一条请求中替换内置角色定义：{{ systemPromptPreview }}
             </p>
           </template>
           <template v-else-if="isMcpCall">

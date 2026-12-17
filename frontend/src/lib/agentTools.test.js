@@ -16,7 +16,7 @@ vi.mock('./mcpServers', async (importOriginal) => {
   return { ...actual, callMcpTool: vi.fn(async () => ({ temperature: 21 })) }
 })
 
-import { AGENT_TOOL_NAMES, CHOICE_TOOLS, createAgentToolRunner, DESTRUCTIVE_TOOLS } from './agentTools'
+import { AGENT_TOOL_NAMES, CHOICE_TOOLS, CONFIRM_TOOLS, createAgentToolRunner, DESTRUCTIVE_TOOLS } from './agentTools'
 import { callMcpTool } from './mcpServers'
 
 let nextTempId
@@ -160,6 +160,12 @@ describe('createAgentToolRunner', () => {
         const before = skills.value.length
         skills.value = skills.value.filter((skill) => skill.id !== id)
         return skills.value.length < before
+      }),
+      systemPrompt: '',
+      saveSystemPrompt: vi.fn(async (value) => {
+        const text = String(value ?? '').trim()
+        agentStore.systemPrompt = text === '你是 TodoHeap 的任务管理 Agent，可以直接读写当前登录用户的全部数据：任务（树形结构与回收站）、日程事件，以及应用设置。' ? '' : text
+        return agentStore.systemPrompt
       })
     }
     todoStore = makeTodoStore([
@@ -402,6 +408,11 @@ describe('createAgentToolRunner', () => {
     ])
   })
 
+  it('改系统提示词影响后续回复，走确认流程', () => {
+    expect([...CONFIRM_TOOLS]).toEqual(['switch_mode', 'update_system_prompt'])
+    expect(AGENT_TOOL_NAMES).toContain('update_system_prompt')
+  })
+
   it('选择类工具集中声明，由界面弹出选项面板', () => {
     expect([...CHOICE_TOOLS]).toEqual(['ask_user'])
     expect(AGENT_TOOL_NAMES).toContain('ask_user')
@@ -438,6 +449,26 @@ describe('createAgentToolRunner', () => {
 
     const outOfRange = await runner.run('update_app_setting', { key: 'temperature', value: 5 })
     expect(outOfRange.ok).toBe(false)
+  })
+
+  it('系统提示词可读写，空字符串恢复默认', async () => {
+    const listed = await runner.run('list_app_settings', {})
+    expect(listed.ok).toBe(true)
+    expect(listed.systemPrompt).toBe('')
+
+    const saved = await runner.run('update_system_prompt', { prompt: '你是任务教练。' })
+    expect(saved.ok).toBe(true)
+    expect(saved.systemPrompt).toBe('你是任务教练。')
+    expect(agentStore.systemPrompt).toBe('你是任务教练。')
+
+    const reset = await runner.run('update_system_prompt', { prompt: '' })
+    expect(reset.ok).toBe(true)
+    expect(reset.systemPrompt).toBe('')
+    expect(reset.custom).toBe(false)
+
+    const missing = await runner.run('update_system_prompt', {})
+    expect(missing.ok).toBe(false)
+    expect(missing.error).toContain('prompt')
   })
 
   it('技能可增删改，删除后从列表消失', async () => {
