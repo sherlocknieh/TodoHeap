@@ -36,7 +36,7 @@ import {
   saveMcpServers
 } from '@/lib/mcpServers'
 import { DEFAULT_AGENT_MODE, findAgentMode, isReadOnlyMode, resolveAllowedTools } from '@/lib/agentModes'
-import { formatSystemPrompt, normalizeSystemPrompt } from '@/lib/agentPrompt'
+import { DEFAULT_ROLE_PROMPT, normalizeSystemPrompt, resolveRolePrompt } from '@/lib/agentPrompt'
 
 const STORAGE_PREFIX = 'todoheap.agent.v2.'
 const LEGACY_STORAGE_PREFIX = 'todoheap.agent.v1.'
@@ -84,7 +84,7 @@ const formatMcpServers = (servers) => {
   return `\n已连接的 MCP 服务（外部工具，名称以 mcp__ 开头）：\n${lines.join('\n')}\n外部工具调用前先确认参数与服务语义；未声明只读的工具会要求用户确认。\n`
 }
 
-const buildSystemPrompt = ({ selectedTaskId = null, mentions = [], mode = DEFAULT_AGENT_MODE, mcpServers = [], systemPrompt = '' } = {}) => `你是 TodoHeap 的任务管理 Agent，可以直接读写当前登录用户的全部数据：任务（树形结构与回收站）、日程事件，以及应用设置。
+const buildSystemPrompt = ({ selectedTaskId = null, mentions = [], mode = DEFAULT_AGENT_MODE, mcpServers = [], systemPrompt = '' } = {}) => `${resolveRolePrompt(systemPrompt)}
 
 当前本地时间：${formatNow()}
 ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selectedTaskId}；用户说“这个任务”时优先指它，但执行写操作前先用 get_todo 确认。` : ''}${formatMentions(mentions)}${formatMcpServers(mcpServers)}${findAgentMode(mode).prompt ? `\n${findAgentMode(mode).prompt}\n` : ''}
@@ -105,7 +105,7 @@ ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selecte
 - 改设置前先调用 list_app_settings 确认键名与当前值，不要猜键名。
 - 可改：界面偏好（任务图方向、侧栏与详情面板开关、列表是否显示已完成）、模型参数（temperature）、技能（增删改）、日历订阅（重置或关闭）。
 - 不可改：模型服务商、Base URL、API Key、账户密码与账号本身。用户要求这些时说明需要本人到设置页操作。
-- 用户说"把界面调成…""以后都用…"这类偏好时，直接改对应设置并说明改了什么。${formatSystemPrompt(systemPrompt)}`
+- 用户说"把界面调成…""以后都用…"这类偏好时，直接改对应设置并说明改了什么。`
 
 // 图片只保留元数据，本体在 IndexedDB，避免会话记录撑爆 localStorage
 const normalizeImages = (list) => (Array.isArray(list) ? list : [])
@@ -346,7 +346,10 @@ export const useAgentStore = defineStore('agent', () => {
       .then(async () => {
         const latest = await fetchUserSettings(userId)
         if (!latest.success) throw latest.error || new Error('读取用户设置失败')
-        const saved = await saveUserSettings(userId, { ...latest.data, ...patch })
+        const merged = { ...latest.data, ...patch }
+    // 保存空值或默认文本时移除字段，回退到内置默认角色定义
+    if (merged.systemPrompt === '') delete merged.systemPrompt
+    const saved = await saveUserSettings(userId, merged)
         if (!saved.success) throw saved.error || new Error('保存用户设置失败')
         errorRef.value = ''
       })
@@ -362,7 +365,8 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   const saveSystemPrompt = async (value) => {
-    const next = normalizeSystemPrompt(value)
+    const normalized = normalizeSystemPrompt(value)
+    const next = normalized === DEFAULT_ROLE_PROMPT ? '' : normalized
     systemPrompt.value = next
     await persistSettings({ systemPrompt: next }, systemPromptError, '系统提示词保存失败，请检查网络后重试')
     return next
@@ -400,7 +404,8 @@ export const useAgentStore = defineStore('agent', () => {
     skills.value = Array.isArray(result.data?.skills)
       ? normalizeSkills(result.data.skills)
       : cloneDefaultSkills()
-    systemPrompt.value = normalizeSystemPrompt(result.data?.systemPrompt)
+    const storedPrompt = normalizeSystemPrompt(result.data?.systemPrompt)
+    systemPrompt.value = storedPrompt === DEFAULT_ROLE_PROMPT ? '' : storedPrompt
   }
 
   const addSkill = (draft) => {

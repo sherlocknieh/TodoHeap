@@ -397,7 +397,7 @@ describe('useAgentStore', () => {
       expect.objectContaining({ skills: agent.skills }))
   })
 
-  it('用户自定义系统提示词保存到用户设置并追加到每次请求', async () => {
+  it('用户编辑的系统提示词替换内置角色定义并随请求下发', async () => {
     mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
     mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
     mocks.chat.mockResolvedValueOnce({ content: '好的', tool_calls: [] })
@@ -406,14 +406,35 @@ describe('useAgentStore', () => {
     agent.init('user-1')
     await vi.waitFor(() => expect(agent.skillsLoading).toBe(false))
 
-    const saved = await agent.saveSystemPrompt('回答时先列结论')
-    expect(saved).toBe('回答时先列结论')
-    expect(agent.systemPrompt).toBe('回答时先列结论')
+    const saved = await agent.saveSystemPrompt('你是任务教练，回答时先列结论。')
+    expect(saved).toBe('你是任务教练，回答时先列结论。')
+    expect(agent.systemPrompt).toBe('你是任务教练，回答时先列结论。')
     expect(mocks.saveUserSettings).toHaveBeenCalledWith('user-1',
-      expect.objectContaining({ systemPrompt: '回答时先列结论' }))
+      expect.objectContaining({ systemPrompt: '你是任务教练，回答时先列结论。' }))
 
     await agent.send('你好')
-    expect(mocks.chat.mock.calls[0][0].messages[0].content).toContain('回答时先列结论')
+    const system = mocks.chat.mock.calls[0][0].messages[0].content
+    expect(system).toContain('你是任务教练，回答时先列结论。')
+    expect(system).not.toContain('你是 TodoHeap 的任务管理 Agent')
+    expect(system).toContain('工具使用规则：')
+  })
+
+  it('系统提示词留空或保存默认文本时回退内置角色定义', async () => {
+    mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.chat.mockResolvedValueOnce({ content: '好的', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    await vi.waitFor(() => expect(agent.skillsLoading).toBe(false))
+
+    await agent.saveSystemPrompt('   ')
+    expect(agent.systemPrompt).toBe('')
+    const payload = mocks.saveUserSettings.mock.calls.at(-1)[1]
+    expect(payload.systemPrompt).toBeUndefined()
+
+    await agent.send('你好')
+    expect(mocks.chat.mock.calls[0][0].messages[0].content).toContain('你是 TodoHeap 的任务管理 Agent')
   })
 
   it('初始化时从用户设置恢复系统提示词', async () => {

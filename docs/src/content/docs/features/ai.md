@@ -20,11 +20,12 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 系统提示词」四�
 
 ## 系统提示词
 
-「系统提示词」分区允许用户编辑一段长期指令，追加在默认系统提示末尾，随每次请求下发。
+「系统提示词」分区允许用户编辑内置系统提示词的角色定义（「你是 TodoHeap 的任务管理 Agent…」），保存后替换该段，时间、工具规则、应用设置规则等其余内置内容不受影响。
 
+- 默认文本为 `lib/agentPrompt.js` 的 `DEFAULT_ROLE_PROMPT`；编辑框始终预填当前生效的角色定义；
 - 内容存在 `user_settings.settings.systemPrompt`，与技能共用同一份用户设置 JSON；读写前先拉取最新值，避免覆盖其他字段；
-- 侧栏分区内点铅笔图标打开编辑表单，保存后以纯文本卡片展示，可再次点击编辑或清空后保存；
-- 拼接格式见 `lib/agentPrompt.js` 的 `formatSystemPrompt`：非空时以「用户自定义系统提示词（优先遵守）」标注追加；
+- 保存为空或与默认文本一致时不写入该字段，读取时回退到 `DEFAULT_ROLE_PROMPT`；
+- 编辑表单提供「恢复默认」把草稿还原为内置文本，保存后生效；
 - 状态与动作在 `stores/agent.js`：`systemPrompt`、`systemPromptError`、`saveSystemPrompt`，登录初始化时随技能一起加载。
 
 ## 对话上下文面板
