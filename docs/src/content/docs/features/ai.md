@@ -7,7 +7,11 @@ title: "AI 能力"
 
 ## 对话会话列表
 
-AI 侧栏「对话」分区列出已发送过消息的会话；点「新建对话」创建的空会话只作为当前输入状态，不显示在列表中，发送第一条消息后才生成一条记录。关键落点：`components/LeftSidebar.vue` 的 `visibleSessions`（过滤 `messages.length > 0`），以及同文件「对话会话：新建、切换、重命名、删除」模板。
+AI 侧栏「对话」分区列出已发送过消息的会话；点「新建对话」创建的空会话只作为当前输入状态，不显示在列表中，发送第一条消息后才生成一条记录。
+
+- 空会话不落盘（`stores/agent.js` 的 `persist` 只过滤有消息的会话写入 localStorage）。
+- 连续点「新建对话」时，当前未动过的空会话（无消息、默认标题、无草稿、默认模式）会被复用，不会累积隐形空会话；会新建前顺手清理其它空会话（`newSession`）。
+- 关键落点：`components/LeftSidebar.vue` 的 `visibleSessions`（过滤 `messages.length > 0`），以及同文件「对话会话：新建、切换、重命名、删除」模板。
 
 ## AI 侧栏分区栈
 

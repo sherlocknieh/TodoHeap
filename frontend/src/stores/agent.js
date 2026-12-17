@@ -331,11 +331,14 @@ export const useAgentStore = defineStore('agent', () => {
       sessions.value = [...sessions.value]
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 
+      // 还没发过消息的空会话不落盘，避免点「新建对话」留下隐形记录
+      const storedSessions = sessions.value.filter((session) => session.messages.length > 0)
+
       // 请求快照只用于当前页面查看，落盘会随对话轮次成倍膨胀；图片本体存 IndexedDB
       localStorage.setItem(`${STORAGE_PREFIX}${activeUserId.value || 'anon'}`, JSON.stringify({
         version: 2,
         activeId: activeSessionId.value,
-        sessions: sessions.value
+        sessions: storedSessions
       }, (key, value) => (key === 'requests' || key === 'dataUrl' ? undefined : value)))
       localStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${activeUserId.value || 'anon'}`)
     } catch {
@@ -653,6 +656,33 @@ export const useAgentStore = defineStore('agent', () => {
 
   const newSession = () => {
     if (running.value) stop()
+
+    // 丢弃除当前外的空会话，避免点加号累积隐形记录
+    const emptyOthers = sessions.value.filter((session) => (
+      session.id !== activeSessionId.value && session.messages.length === 0
+    ))
+    if (emptyOthers.length) {
+      emptyOthers.forEach((session) => {
+        removeStoredImages(session.messages.flatMap((message) => message.images || []))
+        delete drafts.value[session.id]
+      })
+      sessions.value = sessions.value.filter((session) => (
+        session.id === activeSessionId.value || session.messages.length > 0
+      ))
+    }
+
+    // 当前就是没动过的空会话（无消息、默认标题、无草稿、默认模式）：直接复用，不再新建
+    const active = activeSession.value
+    const pristineEmpty = active
+      && active.messages.length === 0
+      && active.title === DEFAULT_TITLE
+      && active.mode === DEFAULT_AGENT_MODE
+      && !(drafts.value[active.id] || '').trim()
+    if (pristineEmpty) {
+      persist()
+      return activeSessionId.value
+    }
+
     persist()
 
     // 超出上限时淘汰最久未使用的非当前会话

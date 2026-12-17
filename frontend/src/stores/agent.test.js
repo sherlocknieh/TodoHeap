@@ -305,6 +305,33 @@ describe('useAgentStore', () => {
     expect(agent.messages).toHaveLength(0)
   })
 
+  it('连续点新建对话复用空会话，不落盘空会话', async () => {
+    const store = new Map()
+    globalThis.localStorage = {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, value),
+      removeItem: (key) => store.delete(key)
+    }
+    mocks.chat.mockResolvedValueOnce({ content: '你好', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    const first = agent.activeSessionId
+    expect(agent.newSession()).toBe(first)
+    expect(agent.newSession()).toBe(first)
+    expect(agent.sessions).toHaveLength(1)
+
+    await agent.send('第一句')
+    const second = agent.newSession()
+    expect(second).not.toBe(first)
+    expect(agent.newSession()).toBe(second)
+    expect(agent.sessions).toHaveLength(2)
+
+    const stored = JSON.parse(store.get('todoheap.agent.v2.user-1'))
+    expect(stored.sessions.map((session) => session.id)).toEqual([first])
+    delete globalThis.localStorage
+  })
+
   it('清空当前会话不会删除其他会话', async () => {
     mocks.chat.mockResolvedValueOnce({ content: '好的', tool_calls: [] })
 
