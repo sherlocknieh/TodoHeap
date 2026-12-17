@@ -69,9 +69,9 @@ title: "视图与交互"
 
 ## 任务表
 
-- 「待办」「已完成」按侧栏的多栏折叠设计做成两个上下叠放的折叠栏：每个栏是 `flex flex-col overflow-hidden`，标题行 `shrink-0` 常驻栏顶，列表区 `flex-1 min-h-0 overflow-auto` 只在本栏内滚动，页面本身不再整体滚动（`TodoList.vue`「待办折叠栏」「已完成折叠栏」）。
-- 高度分配沿用侧栏规则：待办展开时 `flex-1` 吃掉剩余高度；两栏都展开时已完成固定 192px（`h-48`，与侧栏副分区一致）；待办收起或没有待办时已完成改为 `flex-1`（`completedPaneClass`）。列表页容器在 `Todo.vue` 里切成 `h-full flex flex-col` 并把主滚动区改为 `overflow-hidden`。
-- 两个栏的滚动位置分别记忆（`scroll:list-active` / `scroll:list-completed`），切走再回到列表时各自还原。
+- 「待办」「已完成」放在同一个滚动列表里，页面只有这一个滚动区；分组标题参考回收站日期标题（chevron + 名称 + 数量 + 横向分隔线），点击标题收起或展开本组，折叠状态仍存本地 `list-show-active` / `list-show-completed`（`TodoList.vue`「待办折叠栏」「已完成折叠栏」、`listScrollRef`）。列表页容器在 `Todo.vue` 里保持 `h-full flex flex-col`，主滚动区为 `overflow-hidden`，由 `TodoList` 内部滚动。
+- 待办组标题右侧保留筛选、排序、整表展开/折叠与添加按钮；已完成组标题右侧保留多选操作与清除已完成入口。收起某一组时清掉该区的选择，避免看不见的选中被批量删除。
+- 整个列表共用一条滚动位置记忆（`scroll:list`），切走再回到列表时还原。
 - 行卡片使用 `rounded-lg` 与较轻阴影；选中行沿用侧栏激活样式：绿色浅底、绿色文字、左缘 2px 实线，选中态与普通行共用同一组阴影值，切换时不跳动。
 - 完成状态为圆形勾选圈；未设截止时只显示日历按钮，已设时按距今天数分级着色：3 天内（含刚过期 3 天）红、7 天内橙、30 天内黄、更远蓝，过期超过 30 天转中性灰退出强调，与任务图紧急度同一色系（`deadlineChipClass`，机制见[截止时间配色](../dev/logic/deadline-color.md)）。
 - 截止时间入口直接展开自建月历面板：预设今天、明天、一周后与清除都在面板内，支持键盘与快捷时间点，替换了原生 `datetime-local`（`DateTimePicker.vue`，机制见[日期时间选择器](../dev/logic/date-time-picker.md)）。
