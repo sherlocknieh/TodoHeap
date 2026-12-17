@@ -20,6 +20,7 @@ import {
 } from '@/lib/mcpServers'
 import { readDidaAuth, startDidaAuthorize } from '@/lib/didaMcp'
 import { AGENT_MODES } from '@/lib/agentModes'
+import { MAX_SYSTEM_PROMPT } from '@/lib/agentPrompt'
 import { persistedRef, SIDEBAR_FLOAT_BREAKPOINT } from '@/utils/uiState'
 import { useResizablePanel, useResizableHeight } from '@/utils/resizablePanel'
 
@@ -77,6 +78,30 @@ const mcpFormError = ref('')
 // 令牌多数服务不需要，默认收起，已填过时展开以便查看
 const mcpTokenOpen = ref(false)
 
+// 系统提示词编辑器：打开分区时带入已保存内容
+const systemPromptDraft = ref('')
+const systemPromptEditing = ref(false)
+let systemPromptSnapshot = ''
+
+const startEditSystemPrompt = () => {
+  expandSection('systemPrompt')
+  systemPromptSnapshot = agent.systemPrompt
+  systemPromptDraft.value = agent.systemPrompt
+  systemPromptEditing.value = true
+}
+
+const cancelSystemPrompt = () => {
+  systemPromptDraft.value = systemPromptSnapshot
+  systemPromptEditing.value = false
+}
+
+const saveSystemPrompt = async () => {
+  const saved = await agent.saveSystemPrompt(systemPromptDraft.value)
+  systemPromptDraft.value = saved
+  systemPromptSnapshot = saved
+  systemPromptEditing.value = false
+}
+
 
 // 侧栏分组默认展开，点击标题折叠；折叠选择本地保留（参考 VSCode 侧栏）
 const collapsedSections = persistedRef('sidebar-sections', {
@@ -85,7 +110,8 @@ const collapsedSections = persistedRef('sidebar-sections', {
   info: false,
   sessions: false,
   skills: false,
-  mcp: false
+  mcp: false,
+  systemPrompt: false
 }, {
   validate: (value) => value && typeof value === 'object'
 })
@@ -102,7 +128,7 @@ const expandSection = (key) => {
 const SIDEBAR_SECTIONS = {
   list: ['views'],
   schedule: ['overview', 'info'],
-  ai: ['sessions', 'mcp', 'skills']
+  ai: ['sessions', 'mcp', 'skills', 'systemPrompt']
 }
 const SECONDARY_SECTION_HEIGHT = 192
 
@@ -909,6 +935,53 @@ const switchView = (view) => {
             <p v-if="agent.skillsError" class="px-2 pt-1 text-[11px] leading-4 text-rose-600 dark:text-rose-400">
               {{ agent.skillsError }}
             </p>
+          </div>
+        </section>
+
+        <!-- 系统提示词：编辑一段追加在默认提示词后的自定义指令 -->
+        <section class="flex flex-col min-h-0"
+          :class="sectionClass('systemPrompt')" :style="sectionStyle('systemPrompt')">
+          <div :ref="sectionHeaderRef.systemPrompt" class="shrink-0 flex items-center gap-1 border-t border-hairline pl-1 pr-2 pt-2 dark:border-hairline-dark">
+            <button class="flex-1 flex items-center gap-1 py-1 rounded text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors"
+              :aria-expanded="!collapsedSections.systemPrompt" @click="toggleSection('systemPrompt')">
+              <AppIcon :name="collapsedSections.systemPrompt ? 'chevronRight' : 'chevronDown'" :size="12" class="opacity-70" />
+              <span class="eyebrow">系统提示词</span>
+              <span v-if="agent.systemPrompt" class="font-mono text-[10px] text-neutral-400 dark:text-neutral-500">已自定义</span>
+            </button>
+            <button class="p-1 -mr-1 rounded text-neutral-400 hover:bg-accent-50 hover:text-accent-700 dark:hover:bg-accent-500/10 dark:hover:text-accent-300 transition-colors"
+              title="编辑系统提示词" @click="startEditSystemPrompt">
+              <AppIcon name="edit" :size="14" />
+            </button>
+          </div>
+
+          <div :inert="collapsedSections.systemPrompt || undefined" class="flex-1 min-h-0 overflow-auto space-y-0.5">
+            <form v-if="systemPromptEditing" class="mx-2 mb-1.5 space-y-1.5 rounded-lg border border-hairline p-2 dark:border-hairline-dark"
+              @submit.prevent="saveSystemPrompt">
+              <textarea v-model="systemPromptDraft" rows="6"
+                class="field w-full resize-none px-1.5 py-1 text-xs leading-5"
+                :maxlength="MAX_SYSTEM_PROMPT"
+                placeholder="追加给 Agent 的长期指令，例如：回答时先列出最多 3 条建议"></textarea>
+              <p v-if="agent.systemPromptError" class="text-[11px] text-rose-600 dark:text-rose-400">{{ agent.systemPromptError }}</p>
+              <div class="flex items-center gap-1.5">
+                <button v-if="agent.systemPrompt" type="button"
+                  class="rounded px-1.5 py-1 text-[11px] text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  title="清空自定义系统提示词" @click="systemPromptDraft = ''">
+                  清空
+                </button>
+                <div class="flex-1"></div>
+                <button type="button" class="btn-ghost text-xs" @click="cancelSystemPrompt">取消</button>
+                <button type="submit" class="btn-primary text-xs">保存</button>
+              </div>
+            </form>
+
+            <p v-else-if="!agent.systemPrompt" class="px-2 text-xs text-neutral-500 dark:text-neutral-400">
+              还没有自定义系统提示词
+            </p>
+            <button v-else type="button"
+              class="mx-2 mb-1.5 block w-[calc(100%-1rem)] whitespace-pre-wrap rounded-lg border border-hairline px-2 py-1.5 text-left text-xs leading-5 text-neutral-700 hover:bg-accent-50/70 dark:border-hairline-dark dark:text-neutral-300 dark:hover:bg-accent-500/[0.06]"
+              title="编辑系统提示词" @click="startEditSystemPrompt">
+              {{ agent.systemPrompt }}
+            </button>
           </div>
         </section>
         </div>

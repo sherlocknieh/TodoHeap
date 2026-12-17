@@ -109,6 +109,7 @@ title: 关键词索引
 | 会话列表 / 对话历史 / 新会话 | `components/LeftSidebar.vue`「对话会话：新建、切换、重命名、删除」 | 只显示时间与消息数 |
 | 重命名会话 / 删除会话 | `components/LeftSidebar.vue` `startSessionRename`、`deleteSession` | 行内图标按钮 |
 | 技能 / skill / 自定义指令 | `components/LeftSidebar.vue`「技能：非首位展开时可拖拽调高」、`startNewSkill`；`stores/agent.js` | 技能存 `user_settings.settings.skills`，只绑定工作模式 |
+| 系统提示词 / 长期指令 / 自定义系统提示 | `components/LeftSidebar.vue`「系统提示词：编辑一段追加在默认提示词后的自定义指令」、`startEditSystemPrompt`；`lib/agentPrompt.js` | 存 `user_settings.settings.systemPrompt`，追加在默认系统提示末尾 |
 | 技能挂载 / 切模式 | `components/LeftSidebar.vue` `attachSkill`、`modeLabel`；`lib/agentModes.js` | 点技能会切到它绑定的模式，指令随该轮消息下发 |
 | MCP 服务 / 外部工具 / 滴答清单连接 | `components/LeftSidebar.vue`「MCP 服务：非首位展开时使用统一高度」、`startNewMcp`；`lib/mcpServers.js` | 令牌只在请求内使用，不落库 |
 | 消息气泡 / 工具执行记录 / 请求详情 | `components/AgentChat.vue` `toolLabel`、`callSummary` | 请求详情保留系统提示与工具结果原文 |

@@ -36,6 +36,7 @@ import {
   saveMcpServers
 } from '@/lib/mcpServers'
 import { DEFAULT_AGENT_MODE, findAgentMode, isReadOnlyMode, resolveAllowedTools } from '@/lib/agentModes'
+import { formatSystemPrompt, normalizeSystemPrompt } from '@/lib/agentPrompt'
 
 const STORAGE_PREFIX = 'todoheap.agent.v2.'
 const LEGACY_STORAGE_PREFIX = 'todoheap.agent.v1.'
@@ -83,7 +84,7 @@ const formatMcpServers = (servers) => {
   return `\n已连接的 MCP 服务（外部工具，名称以 mcp__ 开头）：\n${lines.join('\n')}\n外部工具调用前先确认参数与服务语义；未声明只读的工具会要求用户确认。\n`
 }
 
-const buildSystemPrompt = ({ selectedTaskId = null, mentions = [], mode = DEFAULT_AGENT_MODE, mcpServers = [] } = {}) => `你是 TodoHeap 的任务管理 Agent，可以直接读写当前登录用户的全部数据：任务（树形结构与回收站）、日程事件，以及应用设置。
+const buildSystemPrompt = ({ selectedTaskId = null, mentions = [], mode = DEFAULT_AGENT_MODE, mcpServers = [], systemPrompt = '' } = {}) => `你是 TodoHeap 的任务管理 Agent，可以直接读写当前登录用户的全部数据：任务（树形结构与回收站）、日程事件，以及应用设置。
 
 当前本地时间：${formatNow()}
 ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selectedTaskId}；用户说“这个任务”时优先指它，但执行写操作前先用 get_todo 确认。` : ''}${formatMentions(mentions)}${formatMcpServers(mcpServers)}${findAgentMode(mode).prompt ? `\n${findAgentMode(mode).prompt}\n` : ''}
@@ -104,7 +105,7 @@ ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selecte
 - 改设置前先调用 list_app_settings 确认键名与当前值，不要猜键名。
 - 可改：界面偏好（任务图方向、侧栏与详情面板开关、列表是否显示已完成）、模型参数（temperature）、技能（增删改）、日历订阅（重置或关闭）。
 - 不可改：模型服务商、Base URL、API Key、账户密码与账号本身。用户要求这些时说明需要本人到设置页操作。
-- 用户说"把界面调成…""以后都用…"这类偏好时，直接改对应设置并说明改了什么。`
+- 用户说"把界面调成…""以后都用…"这类偏好时，直接改对应设置并说明改了什么。${formatSystemPrompt(systemPrompt)}`
 
 // 图片只保留元数据，本体在 IndexedDB，避免会话记录撑爆 localStorage
 const normalizeImages = (list) => (Array.isArray(list) ? list : [])
@@ -287,6 +288,8 @@ export const useAgentStore = defineStore('agent', () => {
   const skills = ref(cloneDefaultSkills())
   const skillsLoading = ref(false)
   const skillsError = ref('')
+  const systemPrompt = ref('')
+  const systemPromptError = ref('')
   // MCP 服务按账号存本机浏览器：地址与令牌不上传，换设备需要重新配置
   const mcpServers = ref([])
   const mcpBusyId = ref('')
@@ -294,9 +297,9 @@ export const useAgentStore = defineStore('agent', () => {
   let abortController = null
   let approvalResolver = null
   let choiceResolver = null
-  let skillsLoadedFor = null
-  let skillsRevision = 0
-  let skillSaveChain = Promise.resolve()
+  let settingsLoadedFor = null
+  let settingsRevision = 0
+  let settingsSaveChain = Promise.resolve()
 
   const activeSession = computed(() => (
     sessions.value.find((session) => session.id === activeSessionId.value) || null
@@ -333,36 +336,48 @@ export const useAgentStore = defineStore('agent', () => {
     }
   }
 
-  // 技能存 user_settings，与日历令牌共用一个 JSON；写前读最新值，避免覆盖其他字段
-  const persistSkills = (next) => {
-    skills.value = next
-    skillsRevision += 1
+  // 技能与系统提示词存 user_settings 的同一个 JSON；写前读最新值，避免覆盖其他字段
+  const persistSettings = (patch, errorRef, failureMessage) => {
+    settingsRevision += 1
     const userId = activeUserId.value
-    if (!userId) return skillSaveChain
+    if (!userId) return settingsSaveChain
 
-    skillSaveChain = skillSaveChain
+    settingsSaveChain = settingsSaveChain
       .then(async () => {
         const latest = await fetchUserSettings(userId)
         if (!latest.success) throw latest.error || new Error('读取用户设置失败')
-        const saved = await saveUserSettings(userId, { ...latest.data, skills: next })
+        const saved = await saveUserSettings(userId, { ...latest.data, ...patch })
         if (!saved.success) throw saved.error || new Error('保存用户设置失败')
-        skillsError.value = ''
+        errorRef.value = ''
       })
       .catch(() => {
-        skillsError.value = '技能保存失败，请检查网络后重试'
+        errorRef.value = failureMessage
       })
-    return skillSaveChain
+    return settingsSaveChain
   }
 
-  // 已保存过技能就恢复用户列表；从未保存则保留内置默认技能
-  const loadSkills = async (userId) => {
+  const persistSkills = (next) => {
+    skills.value = next
+    return persistSettings({ skills: next }, skillsError, '技能保存失败，请检查网络后重试')
+  }
+
+  const saveSystemPrompt = async (value) => {
+    const next = normalizeSystemPrompt(value)
+    systemPrompt.value = next
+    await persistSettings({ systemPrompt: next }, systemPromptError, '系统提示词保存失败，请检查网络后重试')
+    return next
+  }
+
+  // 已保存过设置就恢复技能与系统提示词；技能从未保存则保留内置默认技能
+  const loadUserSettings = async (userId) => {
     const key = userId || 'anon'
-    if (skillsLoadedFor === key) return
-    skillsLoadedFor = key
+    if (settingsLoadedFor === key) return
+    settingsLoadedFor = key
     skills.value = cloneDefaultSkills()
+    systemPrompt.value = ''
     if (!userId) return
 
-    const revision = skillsRevision
+    const revision = settingsRevision
     skillsLoading.value = true
     let result
     try {
@@ -372,11 +387,11 @@ export const useAgentStore = defineStore('agent', () => {
     }
     skillsLoading.value = false
     // 加载期间切换了账号或本地已改动，丢弃这次结果
-    if (activeUserId.value !== key || revision !== skillsRevision) return
+    if (activeUserId.value !== key || revision !== settingsRevision) return
 
     if (!result.success) {
       // 读取失败时保留默认技能，下次进入 AI 视图再重试
-      skillsLoadedFor = null
+      settingsLoadedFor = null
       skillsError.value = '技能加载失败，请检查网络后重试'
       return
     }
@@ -385,6 +400,7 @@ export const useAgentStore = defineStore('agent', () => {
     skills.value = Array.isArray(result.data?.skills)
       ? normalizeSkills(result.data.skills)
       : cloneDefaultSkills()
+    systemPrompt.value = normalizeSystemPrompt(result.data?.systemPrompt)
   }
 
   const addSkill = (draft) => {
@@ -560,7 +576,7 @@ export const useAgentStore = defineStore('agent', () => {
     const key = userId || 'anon'
     if (activeUserId.value === key) {
       // 上次技能加载失败时，这里会再次尝试
-      loadSkills(userId)
+      loadUserSettings(userId)
       return
     }
     activeUserId.value = key
@@ -587,7 +603,7 @@ export const useAgentStore = defineStore('agent', () => {
     draft.value = drafts.value[activeSessionId.value] || ''
     persist()
     hydrateImages(messages.value.flatMap((message) => message.images || []))
-    loadSkills(userId)
+    loadUserSettings(userId)
   }
 
   const newSession = () => {
@@ -684,7 +700,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   const toApiMessages = (mentions = [], mode = DEFAULT_AGENT_MODE, tools = []) => {
     // 工具范围只通过请求的 tools 字段下发，不再重复写进消息
-    const apiMessages = [{ role: 'system', content: buildSystemPrompt({ ...context.value, mentions, mode, mcpServers: mcpServers.value }) }]
+    const apiMessages = [{ role: 'system', content: buildSystemPrompt({ ...context.value, mentions, mode, mcpServers: mcpServers.value, systemPrompt: systemPrompt.value }) }]
     messages.value.forEach((message) => {
       if (message.role === 'user') {
         apiMessages.push({ role: 'user', content: toUserContent(message) })
@@ -1118,6 +1134,8 @@ export const useAgentStore = defineStore('agent', () => {
     skills,
     skillsLoading,
     skillsError,
+    systemPrompt,
+    systemPromptError,
     init,
     send,
     stop,
@@ -1131,6 +1149,7 @@ export const useAgentStore = defineStore('agent', () => {
     deleteSession,
     addSkill,
     updateSkill,
+    saveSystemPrompt,
     deleteSkill,
     useSkill,
     mcpServers,

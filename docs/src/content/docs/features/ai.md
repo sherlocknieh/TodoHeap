@@ -7,9 +7,9 @@ title: "AI 能力"
 
 ## AI 侧栏分区栈
 
-AI 入口的左侧栏按「对话 / MCP 服务 / 技能」三段折叠栈排列，与任务、日程侧栏共用同一套折叠逻辑（机制见 [侧栏开合与窗口宽度](../dev/logic/layout-sidebar.md)）：
+AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 系统提示词」四段折叠栈排列，与任务、日程侧栏共用同一套折叠逻辑（机制见 [侧栏开合与窗口宽度](../dev/logic/layout-sidebar.md)）：
 
-- 全部折叠时三行标题贴顶显示，下方留白；
+- 全部折叠时四行标题贴顶显示，下方留白；
 - 只有一个分区展开时占满侧栏剩余高度；
 - 多个分区展开时，按顺序第一个展开的分区占满剩余高度，其余分区使用统一的 192px 高度并各自滚动（空间不足时首个分区至少保留标题行）；
 - 技能区非首位展开时可拖拽上缘分隔条调高，排首位展开时隐藏分隔条；
@@ -17,6 +17,15 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能」三段折叠栈排列�
 - 折叠状态保存在本地 `sidebar-sections`，刷新后保持。
 
 关键落点：`components/LeftSidebar.vue` 的 `SIDEBAR_SECTIONS`、`collapsedSections`、`sectionClass`、`sectionStyle`、`measureSectionHeights`、`showSkillsResize`。
+
+## 系统提示词
+
+「系统提示词」分区允许用户编辑一段长期指令，追加在默认系统提示末尾，随每次请求下发。
+
+- 内容存在 `user_settings.settings.systemPrompt`，与技能共用同一份用户设置 JSON；读写前先拉取最新值，避免覆盖其他字段；
+- 侧栏分区内点铅笔图标打开编辑表单，保存后以纯文本卡片展示，可再次点击编辑或清空后保存；
+- 拼接格式见 `lib/agentPrompt.js` 的 `formatSystemPrompt`：非空时以「用户自定义系统提示词（优先遵守）」标注追加；
+- 状态与动作在 `stores/agent.js`：`systemPrompt`、`systemPromptError`、`saveSystemPrompt`，登录初始化时随技能一起加载。
 
 ## 对话上下文面板
 

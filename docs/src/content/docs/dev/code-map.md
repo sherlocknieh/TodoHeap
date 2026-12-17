@@ -102,6 +102,7 @@ AI 辅助的任务管理应用：Vue 3 前端 + Supabase（Postgres / Auth / Rea
 | `agentTools.js` | Agent 工具定义与执行器：读写任务、日程、偏好，含 `ask_user` 选择面板与 `switch_mode` |
 | `agentModes.js` | 工作模式：只读模式 / 全能模式 / 清单读写 / 日程读写 / 设置读写，各自限定工具集与提示词；只读模式不可写 |
 | `agentSkills.js` | Agent 技能模型：默认技能、归一化与新建，技能只绑定工作模式 |
+| `agentPrompt.js` | 自定义系统提示词归一化与拼接格式 |
 | `agentImages.js` | 对话图片：读取、压缩与本地持久化；消息只留元数据，图片本体存 IndexedDB |
 | `ics.js` | ICS 解析/生成/下载，重复事件展开与 75 字节折行 |
 | `calendarTransfer.js` | 日历导入导出封装、订阅令牌生成与撤销 |
