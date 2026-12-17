@@ -35,6 +35,15 @@ title: "侧栏开合与窗口宽度"
 
 侧栏的两种形态也用底色区分：浮起的抽屉（任务图与 `md:` 以下）用 `bg-surface/80 backdrop-blur-sm`（暗色 `dark:bg-surface-dark/80`），留两成透明让下面的画布或清单隐约透上来，背后内容只做轻微模糊；`md:` 以上常驻时用 `md:bg-surface md:backdrop-blur-none md:dark:bg-surface-dark` 恢复实底，与右栏的 `floating` 规则一致。
 
+## 拖拽调宽的上限
+
+面板拖宽（左侧栏与三个右栏）共用 `utils/resizablePanel.js` 的 `useResizablePanel`，宽度上限由 `panelMaxWidth(viewport, min)` 决定：
+
+- 宽屏（≥ 768px）停靠：最多 720px，且至少给中栏留 480px；
+- 窄屏（< 768px）浮层：最多占视口 85%，与模板里的 `max-w-[85vw]` 一致，不能再被中栏预留压到最小值导致拖不动；
+- 拖动中鼠标指针 `buttons === 0` 视为已松手忽略；触屏 `pointermove` 的 `buttons` 可能为 0，不按它过滤；
+- 向左拖过最小宽度再拖半个最小宽度仍然收起面板。
+
 ## 点击外部判定的时机
 
 浮层侧栏、浮层右栏与菜单的「点击外部关闭」监听挂在 `document` 的 `click` 上。点击侧栏内按钮时（如「编辑提示词」「保存」「取消」），处理函数会切换 `v-if` 状态，Vue 的重渲染微任务会在冒泡到 `document` 之前执行，被点按钮已从 DOM 移除，`event.target.closest(...)` 找不到 `[data-left-sidebar]`，于是被误判为点击外部而收起侧栏。

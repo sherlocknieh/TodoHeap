@@ -1,5 +1,11 @@
 import { onBeforeUnmount, ref } from 'vue'
-import { persistedRef } from './uiState'
+import { persistedRef, SIDEBAR_FLOAT_BREAKPOINT } from './uiState'
+
+// 面板宽度上限：宽屏停靠时给中栏留出空间（至多 720px）；窄屏浮层最多占视口 85%，与 max-w-[85vw] 一致
+export const panelMaxWidth = (viewport, min) => {
+	if (viewport < SIDEBAR_FLOAT_BREAKPOINT) return Math.max(min, Math.round(viewport * 0.85))
+	return Math.max(min, Math.min(720, viewport - 480))
+}
 
 // 面板边缘拖拽调宽：宽度本地保留，拖过最小宽度后还要再拖一段才收起面板。
 // 传入 width 时复用外部共享的宽度状态，避免同一面板出现两份宽度来源
@@ -14,8 +20,7 @@ export const useResizablePanel = ({ key, initial, min, side, onCollapse, width: 
 	const collapseDistance = min / 2
 	let detach = null
 
-	// 给主内容留出空间，两侧各自拖宽也不会把中栏挤没
-	const maxWidth = () => Math.max(min, Math.min(720, window.innerWidth - 480))
+	const maxWidth = () => panelMaxWidth(typeof window === 'undefined' ? SIDEBAR_FLOAT_BREAKPOINT : window.innerWidth, min)
 
 	const stop = () => {
 		if (!resizing.value) return
@@ -33,8 +38,8 @@ export const useResizablePanel = ({ key, initial, min, side, onCollapse, width: 
 		const startWidth = width.value
 
 		const move = (e) => {
-			// 忽略未按下按键的移动：窗口外松手或外部合成的移动不应改动宽度
-			if (e.buttons === 0) return
+			// 鼠标指针没有按下时忽略移动；触屏 pointermove 的 buttons 可能为 0，不能按它过滤
+			if ((e.pointerType || 'mouse') === 'mouse' && e.buttons === 0) return
 			const delta = side === 'left' ? e.clientX - startX : startX - e.clientX
 			const next = startWidth + delta
 			// 越过最小宽度后先停在最小宽度，再拖够半个最小宽度才收起

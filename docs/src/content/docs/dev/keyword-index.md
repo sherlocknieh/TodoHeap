@@ -21,7 +21,7 @@ title: 关键词索引
 | 活动栏 / 左侧图标条 / 最左边一竖条 | `pages/Todo.vue`「左侧活动栏」注释；`activeSection`、`activeView` | 清单、日程、AI、回收站的入口；收起后由底栏按钮开回 |
 | 侧栏 / 左栏 / 导航栏 / 抽屉 / 左侧面板透明 / 左栏半透明 / 毛玻璃 | `components/LeftSidebar.vue`「小屏浮层 / 大屏常驻左栏」「浮起的左栏」；`pages/Todo.vue`「宽屏侧栏是常驻栏」「窄屏侧栏是覆盖内容的抽屉」 | 宽屏常驻并可拖宽，窄屏与任务图是浮层抽屉，两套状态互不覆盖；浮层时点外部（含画布空白）收起；浮层态底色半透明并轻微模糊背后内容（`bg-surface/80` + `backdrop-blur-sm`），`md:` 以上常驻时恢复实底 |
 | 点编辑侧栏消失 / 点保存侧栏关闭 / 点取消侧栏收起 / 点按钮侧栏隐藏 | `pages/Todo.vue` `handleClickOutside`；`utils/eventPath.js` `isEventInside` | 冒泡前被点按钮已被重渲染移除，改用 `composedPath` 判定点击是否在侧栏内 |
-| 侧栏拉宽 / 拖宽度 / 拖到收起 | `components/LeftSidebar.vue`「右缘拖拽条」、`useResizablePanel`；`utils/resizablePanel.js` | 拖过最小宽度（200px）继续拖一段即收起 |
+| 侧栏拉宽 / 拖宽度 / 拖到收起 / 窄屏拖不动 | `components/LeftSidebar.vue`「右缘拖拽条」、`useResizablePanel`；`utils/resizablePanel.js` `panelMaxWidth` | 拖过最小宽度（200px）继续拖一段即收起；宽屏上限给中栏留 480px（至多 720px），窄屏浮层上限视口 85%；触屏 pointermove 不按 `buttons` 过滤 |
 | 技能区高度 / 上下拖动分隔条 / 技能栏太矮 | `components/LeftSidebar.vue`「技能：非首位展开时可拖拽调高」 | 分隔条在技能分组上缘；技能区排首位展开时占满高度，不显示分隔条 |
 | 地址栏 / 网址 / URL / 路由地址 / # 后面的路径 | `router/index.ts`「应用页：静态基路径已由 vite base 提供」；`frontend/vite.config.ts`「应用挂在文档站点的 /app/ 子路径」；[应用地址与路由前缀](./logic/app-url.md)「两段前缀各管一层」 | 静态前缀 `/TodoHeap/app/` + hash 视图名，如 `#/graph` |
 | 侧栏分组折叠 / 收起标题 / 视图分组 / 日程概览 / 日程说明 / 全部折叠贴顶 / 单栏展开占满 / 多栏统一高度 / 展开动画 / 展开过渡 | `components/LeftSidebar.vue` `collapsedSections`、`SIDEBAR_SECTIONS`、`sectionClass`、`sectionStyle`、`measureSectionHeights`、`openSectionHeight` | 任务、日程、AI 共用一套：全部折叠时标题贴顶；首个展开分区占满剩余高度，其余展开分区统一 192px，技能区沿用可拖拽高度；空间不足时首个分区至少保留标题行；高度以像素写入并做 200ms 过渡 |
