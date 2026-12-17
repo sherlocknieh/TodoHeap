@@ -548,8 +548,8 @@ const handleReauthorize = (server) => {
   agent.reauthorizePreset(server.id)
 }
 
-// 「对话会话列表」：只显示已发过消息的会话，空的新对话不占记录
-const visibleSessions = computed(() => agent.sessions.filter((session) => session.messages.length > 0))
+// 「对话会话列表」：只显示已发过消息且未删除的会话，空的新对话不占记录
+const visibleSessions = computed(() => agent.sessions.filter((session) => !session.deletedAt && session.messages.length > 0))
 
 // 会话列表只显示时间与消息数，按当天/更早两种格式
 const formatSessionTime = (iso) => {

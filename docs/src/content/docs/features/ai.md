@@ -5,13 +5,16 @@ title: "AI 能力"
 
 本页说明对话 Agent、技能、MCP、模型接入与上下文面板的当前实现。使用方法见 [AI 智能功能](../user/ai-features.md)。
 
-## 对话会话列表
+## 对话会话列表与跨设备同步
 
 AI 侧栏「对话」分区列出已发送过消息的会话；点「新建对话」创建的空会话只作为当前输入状态，不显示在列表中，发送第一条消息后才生成一条记录。
 
 - 空会话不落盘（`stores/agent.js` 的 `persist` 只过滤有消息的会话写入 localStorage）。
 - 连续点「新建对话」时，当前未动过的空会话（无消息、默认标题、无草稿、默认模式）会被复用，不会累积隐形空会话；会新建前顺手清理其它空会话（`newSession`）。
-- 关键落点：`components/LeftSidebar.vue` 的 `visibleSessions`（过滤 `messages.length > 0`），以及同文件「对话会话：新建、切换、重命名、删除」模板。
+- 会话通过 `agent_sessions` 表（Supabase）跨设备同步：`lib/agentSessions.js` 读写远端，`stores/agent.js` 的 `mergeRemoteSessions` 按 `updatedAt` 新者覆盖合并、远端墓碑（`deleted_at`）优先删除本地会话，`syncSessions` 在进入 AI 视图时重新拉取一次。
+- 会话删除与淘汰不直接删远端行，而是写入 `deletedAt` 墓碑，避免其他设备把旧会话又传回来。
+- 图片本体仍只存本机 IndexedDB，远端 `messages` 只保留文字与图片元数据（请求快照与 `dataUrl` 不上传）。
+- 关键落点：`components/LeftSidebar.vue` 的 `visibleSessions`（过滤 `messages.length > 0` 且未删除），以及同文件「对话会话：新建、切换、重命名、删除」模板。
 
 ## AI 侧栏分区栈
 

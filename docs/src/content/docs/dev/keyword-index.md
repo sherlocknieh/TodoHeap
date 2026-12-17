@@ -108,6 +108,7 @@ title: 关键词索引
 | 用户可能说 | 位置 | 说明 |
 | --- | --- | --- |
 | 会话列表 / 对话历史 / 新会话 | `components/LeftSidebar.vue`「对话会话：新建、切换、重命名、删除」 | 只显示时间与消息数 |
+| 会话同步 / 跨设备会话 / 会话丢失 | [AI 能力](../features/ai.md)「对话会话列表与跨设备同步」；`stores/agent.js` `mergeRemoteSessions`、`syncSessions`；`lib/agentSessions.js` | `agent_sessions` 表跨设备同步，墓碑删除，图片仅同步元数据 |
 | 重命名会话 / 删除会话 | `components/LeftSidebar.vue` `startSessionRename`、`deleteSession` | 行内图标按钮 |
 | 技能 / skill / 自定义指令 | `components/LeftSidebar.vue`「技能：非首位展开时可拖拽调高」、`startNewSkill`；`stores/agent.js` | 技能存 `user_settings.settings.skills`，只绑定工作模式 |
 | 系统提示词 / 角色定义 / 自定义提示词 / 修改提示词 | `components/LeftSidebar.vue`「系统提示词：区域一为角色定义，区域二为自定义提示词」、`startEditRolePrompt`、`startEditCustomPrompt`；`lib/agentPrompt.js`；`lib/agentTools.js` `update_system_prompt` | 区域一角色定义存 `systemPrompt`（空值回退默认），区域二自定义提示词存 `customPrompt` 追加末尾；AI 通过 `update_system_prompt`（`prompt` / `custom_prompt`）修改，需确认 |

@@ -94,6 +94,7 @@ AI 辅助的任务管理应用：Vue 3 前端 + Supabase（Postgres / Auth / Rea
 | --- | --- |
 | `supabase.ts` | 唯一 Supabase client，读 `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUB_KEY` |
 | `userSettings.js` | `user_settings` 表读写与 `DEFAULT_USER_SETTINGS` |
+| `agentSessions.js` | `agent_sessions` 表会话读写：上传前剔除请求快照与图片 `dataUrl` |
 | `appSettings.js` | 应用设置注册表：界面偏好与模型参数的唯一事实来源，Agent 与设置页共用 |
 | `ticktickImport.js` | 滴答清单 CSV/JSON 解析、清单分组计划与逐条写入 |
 | `didaMcp.js` | 滴答清单 MCP：OAuth 授权、工具调用、拉取任务后交给导入解析 |
@@ -159,6 +160,8 @@ AI 辅助的任务管理应用：Vue 3 前端 + Supabase（Postgres / Auth / Rea
 每个用户有一条 `is_root` 根任务「全部任务」，顶层任务挂在它的 `child_ids` 下；`ensure_root_todo()` 幂等补建，`attach_root_children()` 供旧数据恢复后补挂。根任务由 RLS 禁止插入/删除（删号的外键级联不受影响），触发器只放行 `child_ids` 修改。
 
 `user_settings` 表：用户偏好，如 `autoApplyAITasks`。
+
+`agent_sessions` 表：AI 对话会话跨设备同步，`id` 由客户端生成；`updated_at` 用于新者覆盖，`deleted_at` 为删除墓碑。
 
 `schedules` 表：日程事件，`id, user_id, todo_id(可空), title, notes, location, url, attendees(TEXT[]), all_day, status, color, reminder_minutes(INTEGER[]), external_id, start_at, end_at, created_at, updated_at`；已启 RLS 与 Realtime。
 

@@ -14,6 +14,7 @@ import {
 } from '@/lib/agentSkills'
 import { clearDidaAuth, readDidaAuth, startDidaAuthorize } from '@/lib/didaMcp'
 import { fetchUserSettings, saveUserSettings } from '@/lib/userSettings'
+import { fetchAgentSessions, saveAgentSessions } from '@/lib/agentSessions'
 import { buildChatRequestBody } from '@/lib/llmProvider'
 import { hydrateImages, removeStoredImages } from '@/lib/agentImages'
 import {
@@ -203,7 +204,19 @@ const createSession = (title = DEFAULT_TITLE, messages = [], mode = DEFAULT_AGEN
   mode,
   createdAt: nowIso(),
   updatedAt: nowIso(),
+  deletedAt: null,
   messages
+})
+
+// 合并远端会话对象为本地结构，保留墓碑标记供后续同步
+const normalizeSessionRecord = (session) => ({
+  id: session.id,
+  title: typeof session.title === 'string' && session.title.trim() ? session.title.trim() : DEFAULT_TITLE,
+  mode: findAgentMode(session.mode).id,
+  createdAt: session.createdAt || session.created_at || nowIso(),
+  updatedAt: session.updatedAt || session.updated_at || session.createdAt || session.created_at || nowIso(),
+  deletedAt: session.deletedAt || session.deleted_at || null,
+  messages: normalizeMessages(session.messages)
 })
 
 // 只保留最近若干条，并从用户消息处切分，避免留下孤立的 tool 结果
@@ -235,6 +248,7 @@ const loadStoredState = (userId) => {
           mode: findAgentMode(session.mode).id,
           createdAt: session.createdAt || nowIso(),
           updatedAt: session.updatedAt || session.createdAt || nowIso(),
+          deletedAt: session.deletedAt || null,
           messages: normalizeMessages(session.messages)
         }))
       if (sessions.length) return { sessions, activeId: parsed.activeId }
@@ -307,6 +321,14 @@ export const useAgentStore = defineStore('agent', () => {
   let settingsLoadedFor = null
   let settingsRevision = 0
   let settingsSaveChain = Promise.resolve()
+  // 会话同步：本机与远端按 updatedAt 新者覆盖，删除通过 deletedAt 墓碑传播
+  let sessionsSyncChain = Promise.resolve()
+  let sessionsLoadedFor = null
+  // 增量同步状态：只推送本次变化的会话与待同步墓碑
+  const sessionSignatures = new Map()
+  const pendingTombstones = new Map()
+  // 已在远端有记录的会话 id，用于判断清空时是否要回写、删除时是否需要墓碑
+  const syncedSessionIds = new Set()
 
   const activeSession = computed(() => (
     sessions.value.find((session) => session.id === activeSessionId.value) || null
@@ -315,9 +337,65 @@ export const useAgentStore = defineStore('agent', () => {
   const activeMode = computed(() => findAgentMode(activeSession.value?.mode).id)
   const hasMessages = computed(() => messages.value.length > 0)
 
+  // 会话写入远端：墓碑会话也上传 deleted_at，供其他设备同步删除
+  const pushSessions = (userId, changed) => {
+    if (!userId || !changed.length) return Promise.resolve()
+    sessionsSyncChain = sessionsSyncChain
+      .then(async () => {
+        const res = await saveAgentSessions(userId, changed)
+        if (!res.success) throw res.error || new Error('会话同步失败')
+        changed.forEach((session) => {
+          if (session.deletedAt) syncedSessionIds.delete(session.id)
+          else syncedSessionIds.add(session.id)
+        })
+      })
+      .catch(() => {})
+    return sessionsSyncChain
+  }
+
+  // 删除会话：已同步过的挂墓碑等待上传，从未上传的直接忘掉即可
+  const markSessionDeleted = (session) => {
+    if (!session) return
+    sessionSignatures.delete(session.id)
+    if (!syncedSessionIds.has(session.id)) return
+    const stamp = nowIso()
+    pendingTombstones.set(session.id, { ...session, deletedAt: stamp, updatedAt: stamp })
+  }
+
+  // 会话内容指纹：标题、模式、消息尾部或长度变化都算改动
+  const sessionSignature = (session) => {
+    const last = session.messages[session.messages.length - 1]
+    return [
+      session.title,
+      session.mode,
+      session.messages.length,
+      last?.id || '',
+      last?.content?.length || 0,
+      last?.reasoning?.length || 0,
+      last?.toolCalls?.length || 0
+    ].join('|')
+  }
+
+  // 收集本次有变化的会话与待同步墓碑，返回待上传列表
+  const collectChangedSessions = () => {
+    const changed = []
+    sessions.value.forEach((session) => {
+      const signature = sessionSignature(session)
+      if (sessionSignatures.get(session.id) === signature) return
+      sessionSignatures.set(session.id, signature)
+      if (session.deletedAt) return
+      // 未上传过的空会话没有远端记录，不必推送；已同步过的清空要回写到远端
+      if (session.messages.length === 0 && !syncedSessionIds.has(session.id)) return
+      session.updatedAt = nowIso()
+      changed.push(session)
+    })
+    const tombstones = [...pendingTombstones.values()]
+    pendingTombstones.clear()
+    return changed.concat(tombstones)
+  }
+
   // 所有会话一起落盘；当前会话的实时消息与 session.messages 保持同一引用
-  const persist = () => {
-    if (typeof localStorage === 'undefined') return
+  const persist = (options = {}) => {
     try {
       const active = activeSession.value
       if (active) {
@@ -331,19 +409,34 @@ export const useAgentStore = defineStore('agent', () => {
       sessions.value = [...sessions.value]
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 
-      // 还没发过消息的空会话不落盘，避免点「新建对话」留下隐形记录
-      const storedSessions = sessions.value.filter((session) => session.messages.length > 0)
+      if (typeof localStorage !== 'undefined') {
+        // 还没发过消息的空会话不落盘，避免点「新建对话」留下隐形记录；
+        // 墓碑只留在内存等待同步，本机 localStorage 不保留已删除会话
+        const storedSessions = sessions.value.filter((session) => !session.deletedAt && session.messages.length > 0)
 
-      // 请求快照只用于当前页面查看，落盘会随对话轮次成倍膨胀；图片本体存 IndexedDB
-      localStorage.setItem(`${STORAGE_PREFIX}${activeUserId.value || 'anon'}`, JSON.stringify({
-        version: 2,
-        activeId: activeSessionId.value,
-        sessions: storedSessions
-      }, (key, value) => (key === 'requests' || key === 'dataUrl' ? undefined : value)))
-      localStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${activeUserId.value || 'anon'}`)
+        // 请求快照只用于当前页面查看，落盘会随对话轮次成倍膨胀；图片本体存 IndexedDB
+        localStorage.setItem(`${STORAGE_PREFIX}${activeUserId.value || 'anon'}`, JSON.stringify({
+          version: 2,
+          activeId: activeSessionId.value,
+          sessions: storedSessions
+        }, (key, value) => (key === 'requests' || key === 'dataUrl' ? undefined : value)))
+        localStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${activeUserId.value || 'anon'}`)
+      }
+
+      if (options.sync === false) return
+      // 只推送内容有变化的会话，以及待同步的删除墓碑
+      pushSessions(activeUserId.value, collectChangedSessions())
     } catch {
       // 存储空间不足时放弃持久化，本次会话仍可继续
     }
+  }
+
+  // 记录当前各会话指纹：初始化或合并远端后调用，避免把未改动的会话当成待同步
+  const seedSessionSignatures = () => {
+    sessionSignatures.clear()
+    sessions.value.forEach((session) => {
+      sessionSignatures.set(session.id, sessionSignature(session))
+    })
   }
 
   // 技能与系统提示词存 user_settings 的同一个 JSON；写前读最新值，避免覆盖其他字段
@@ -619,15 +712,104 @@ export const useAgentStore = defineStore('agent', () => {
     return true
   }
 
+  // 合并远端会话：同一 id 以 updatedAt 新者为准，墓碑优先；仅在有差异时回写本机
+  const mergeRemoteSessions = (userId, key) => {
+    if (!userId || sessionsLoadedFor === key) return
+    sessionsLoadedFor = key
+    sessionsSyncChain = sessionsSyncChain
+      .then(async () => {
+        const res = await fetchAgentSessions(userId)
+        if (!res.success || activeUserId.value !== key) return
+        const remote = (res.data || []).map(normalizeSessionRecord)
+        remote.forEach((session) => syncedSessionIds.add(session.id))
+        const remoteById = new Map(remote.map((session) => [session.id, session]))
+        const localById = new Map(sessions.value.map((session) => [session.id, session]))
+        let changed = false
+
+        remote.forEach((incoming) => {
+          const local = localById.get(incoming.id)
+          if (!local) {
+            if (incoming.deletedAt || incoming.messages.length === 0) return
+            sessions.value = [...sessions.value, incoming]
+            localById.set(incoming.id, incoming)
+            changed = true
+            return
+          }
+          // 远端墓碑不早于本地更新时间：按删除处理
+          if (incoming.deletedAt && String(incoming.deletedAt) >= String(local.updatedAt)) {
+            sessions.value = sessions.value.filter((session) => session.id !== incoming.id)
+            localById.delete(incoming.id)
+            removeStoredImages(local.messages.flatMap((message) => message.images || []))
+            delete drafts.value[incoming.id]
+            if (activeSessionId.value === incoming.id) {
+              const next = sessions.value[0]
+              if (next) {
+                activeSessionId.value = next.id
+                messages.value = next.messages
+              } else {
+                const fresh = createSession()
+                sessions.value = [fresh]
+                activeSessionId.value = fresh.id
+                messages.value = fresh.messages
+              }
+            }
+            changed = true
+            return
+          }
+          if (String(incoming.updatedAt) > String(local.updatedAt)) {
+            Object.assign(local, incoming)
+            localById.set(incoming.id, local)
+            if (activeSessionId.value === incoming.id) messages.value = local.messages
+            changed = true
+          }
+        })
+
+        // 本地更新的会话（含无旧版本的）上传到远端
+        const pending = sessions.value.filter((session) => {
+          if (session.deletedAt) return false
+          const remoteSession = remoteById.get(session.id)
+          if (!remoteSession) return session.messages.length > 0
+          return String(session.updatedAt) > String(remoteSession.updatedAt)
+        })
+        if (pending.length) pushSessions(userId, pending)
+        // 合并后的会话视为已同步基线，后续只推送真正发生变化的会话
+        seedSessionSignatures()
+
+        if (changed) {
+          sessions.value = [...sessions.value]
+          persist({ sync: false })
+          const active = activeSession.value
+          draft.value = active ? (drafts.value[active.id] || '') : ''
+          hydrateImages(messages.value.flatMap((message) => message.images || []))
+        }
+      })
+      .catch(() => {
+        sessionsLoadedFor = null
+      })
+  }
+
+  // 手动重新拉取远端会话（例如回到 AI 视图时），合并后只上传本地较新的会话
+  const syncSessions = () => {
+    const key = activeUserId.value
+    if (!key || key === 'anon') return
+    sessionsLoadedFor = null
+    mergeRemoteSessions(key, key)
+  }
+
   // 按用户恢复各自的会话，切换账号不会串上下文
   const init = (userId) => {
     const key = userId || 'anon'
     if (activeUserId.value === key) {
       // 上次技能加载失败时，这里会再次尝试
       loadUserSettings(userId)
+      mergeRemoteSessions(userId, key)
       return
     }
     activeUserId.value = key
+    sessionsLoadedFor = null
+    syncedSessionIds.clear()
+    pendingTombstones.clear()
+    sessionSignatures.clear()
 
     // 服务配置跟着账号走，切换账号后重新读取本机缓存
     mcpServers.value = readMcpServers(userId)
@@ -649,9 +831,12 @@ export const useAgentStore = defineStore('agent', () => {
     error.value = ''
     stepLimited.value = false
     draft.value = drafts.value[activeSessionId.value] || ''
-    persist()
+    // 先只写本机，等远端合并后再决定推送哪些会话
+    seedSessionSignatures()
+    persist({ sync: false })
     hydrateImages(messages.value.flatMap((message) => message.images || []))
     loadUserSettings(userId)
+    mergeRemoteSessions(userId, key)
   }
 
   const newSession = () => {
@@ -693,6 +878,7 @@ export const useAgentStore = defineStore('agent', () => {
       if (victim) {
         sessions.value = sessions.value.filter((session) => session.id !== victim.id)
         removeStoredImages(victim.messages.flatMap((message) => message.images || []))
+        markSessionDeleted(victim)
       }
     }
 
@@ -741,6 +927,8 @@ export const useAgentStore = defineStore('agent', () => {
     const wasActive = activeSessionId.value === id
     const [removed] = sessions.value.splice(index, 1)
     removeStoredImages(removed?.messages?.flatMap((message) => message.images || []))
+    // 用墓碑同步删除，避免其他设备把旧会话又传回来
+    markSessionDeleted(removed)
 
     if (sessions.value.length === 0) {
       const session = createSession()
@@ -1260,6 +1448,7 @@ export const useAgentStore = defineStore('agent', () => {
     setToolGroup,
     resetToolGroups,
     init,
+    syncSessions,
     send,
     stop,
     clear,

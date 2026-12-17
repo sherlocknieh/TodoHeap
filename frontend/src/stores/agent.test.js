@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   deleteTodo: vi.fn(),
   fetchUserSettings: vi.fn(),
   saveUserSettings: vi.fn(),
+  fetchAgentSessions: vi.fn(),
+  saveAgentSessions: vi.fn(),
   stores: { todo: null, schedule: null, auth: null }
 }))
 
@@ -34,6 +36,10 @@ vi.mock('@/lib/agentImages', () => ({
 vi.mock('@/lib/userSettings', () => ({
   fetchUserSettings: mocks.fetchUserSettings,
   saveUserSettings: mocks.saveUserSettings
+}))
+vi.mock('@/lib/agentSessions', () => ({
+  fetchAgentSessions: mocks.fetchAgentSessions,
+  saveAgentSessions: mocks.saveAgentSessions
 }))
 // 滴答授权会整页跳转，测试里换成桩
 const didaMocks = vi.hoisted(() => ({
@@ -86,8 +92,12 @@ describe('useAgentStore', () => {
     mocks.deleteTodo.mockReset()
     mocks.fetchUserSettings.mockReset()
     mocks.saveUserSettings.mockReset()
+    mocks.fetchAgentSessions.mockReset()
+    mocks.saveAgentSessions.mockReset()
     mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
     mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.fetchAgentSessions.mockResolvedValue({ success: true, data: [] })
+    mocks.saveAgentSessions.mockResolvedValue({ success: true, data: [] })
     nextId = -1
 
     mocks.addTodo.mockImplementation(async (title, options = {}) => ({
@@ -938,6 +948,54 @@ describe('useAgentStore', () => {
     expect(systemMessages[0].content).toContain('你是 TodoHeap 的任务管理 Agent')
     expect(request.messages.some((message) => String(message.content).includes('本轮可用工具'))).toBe(false)
     expect(request.tools.map((definition) => definition.function.name)).toContain('list_todos')
+  })
+
+  it('初始化时合并远端会话，删除本地会话会写入墓碑同步', async () => {
+    const remote = {
+      id: 'remote-1',
+      title: '远端会话',
+      mode: 'build',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-02T00:00:00.000Z',
+      deletedAt: null,
+      messages: [{ id: 'm-1', role: 'user', content: '远端消息', createdAt: '2026-12-01T00:00:00.000Z' }]
+    }
+    mocks.fetchAgentSessions.mockResolvedValue({ success: true, data: [remote] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    await vi.waitFor(() => expect(agent.sessions.some((session) => session.id === 'remote-1')).toBe(true))
+    expect(agent.sessions.find((session) => session.id === 'remote-1').title).toBe('远端会话')
+
+    agent.deleteSession('remote-1')
+    await vi.waitFor(() => expect(mocks.saveAgentSessions).toHaveBeenCalled())
+    const [userId, sessions] = mocks.saveAgentSessions.mock.calls.at(-1)
+    expect(userId).toBe('user-1')
+    expect(sessions[0].id).toBe('remote-1')
+    expect(sessions[0].deletedAt).toBeTruthy()
+  })
+
+  it('远端墓碑比本地更新时删除本地会话', async () => {
+    const agent = useAgentStore()
+    mocks.chat.mockResolvedValueOnce({ content: '好的', tool_calls: [] })
+    await agent.send('本地消息')
+    const localId = agent.activeSessionId
+    const localUpdatedAt = agent.activeSession.updatedAt
+
+    mocks.fetchAgentSessions.mockResolvedValue({
+      success: true,
+      data: [{
+        id: localId,
+        title: '本地消息',
+        mode: 'plan',
+        createdAt: localUpdatedAt,
+        updatedAt: localUpdatedAt,
+        deletedAt: '2099-01-01T00:00:00.000Z',
+        messages: []
+      }]
+    })
+    agent.syncSessions()
+    await vi.waitFor(() => expect(agent.sessions.some((session) => session.id === localId)).toBe(false))
   })
 
   it('模式跟随会话，切换会话后恢复各自的模式', async () => {

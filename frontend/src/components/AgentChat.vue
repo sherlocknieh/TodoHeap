@@ -707,6 +707,7 @@ watch(() => props.selectedTaskId, (id) => agent.setContext({ selectedTaskId: id 
 onMounted(() => {
   watchDidaAuth()
   agent.init(authStore.user?.id)
+  agent.syncSessions()
   // 授权回跳后先补上待添加的内置服务，再补齐其余服务的外部工具
   bootstrapMcp()
   // 内置模式下先校准模型列表，避免继续使用已下线的旧型号
