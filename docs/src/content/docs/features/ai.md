@@ -7,9 +7,9 @@ title: "AI 能力"
 
 ## AI 侧栏分区栈
 
-AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 系统提示词」四段折叠栈排列，与任务、日程侧栏共用同一套折叠逻辑（机制见 [侧栏开合与窗口宽度](../dev/logic/layout-sidebar.md)）：
+AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 工具 / 系统提示词」五段折叠栈排列，与任务、日程侧栏共用同一套折叠逻辑（机制见 [侧栏开合与窗口宽度](../dev/logic/layout-sidebar.md)）：
 
-- 全部折叠时四行标题贴顶显示，下方留白；
+- 全部折叠时五行标题贴顶显示，下方留白；
 - 只有一个分区展开时占满侧栏剩余高度；
 - 多个分区展开时，按顺序第一个展开的分区占满剩余高度，其余分区使用统一的 192px 高度并各自滚动（空间不足时首个分区至少保留标题行）；
 - 技能区非首位展开时可拖拽上缘分隔条调高，排首位展开时隐藏分隔条；
@@ -17,6 +17,17 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 系统提示词」四�
 - 折叠状态保存在本地 `sidebar-sections`，刷新后保持。
 
 关键落点：`components/LeftSidebar.vue` 的 `SIDEBAR_SECTIONS`、`collapsedSections`、`sectionClass`、`sectionStyle`、`measureSectionHeights`、`showSkillsResize`。
+
+## 工具分组与懒加载
+
+每次请求只直接下发「全局组」工具，其余「懒加载组」工具由模型通过 `list_tools`、`load_tools` 按需加载，减少工具定义占用的上下文。
+
+- 分组：`lib/agentToolGroups.js`。默认全局组为 `list_todos`、`get_todo`、`create_todo`、`update_todo`、`complete_todo`、`list_schedules`、`ask_user`、`switch_mode` 与入口工具 `list_tools`、`load_tools`；其余内置工具与 MCP 工具默认懒加载。
+- 入口工具在任何模式都保留，且不受手动分组影响，始终全局。
+- 懒加载工具只在当前模式允许的范围内加载：只读模式只能加载只读工具，单域模式只能加载本域工具。
+- `list_tools` 返回当前可加载但尚未加载的工具名、中文名与用途；`load_tools` 按名称加载，加载后本轮后续请求即可调用，下一轮重新按全局组 + 入口工具下发。
+- 用户可在 AI 侧栏「工具」分区逐个工具切换「全局 / 懒加载」，右上角按钮一键恢复默认；覆盖项存 `user_settings.settings.toolGroups`，与默认分组相同的选择不写入。
+- 状态与动作：`stores/agent.js` 的 `toolGroups`、`setToolGroup`、`resetToolGroups`，初始化时随技能与系统提示词一起加载。
 
 ## 系统提示词
 

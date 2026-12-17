@@ -1,5 +1,6 @@
 // 工作模式：不同模式发送不同的工具集与提示词，减少无关工具占用的 token
 import { AGENT_TOOL_NAMES } from './agentTools'
+import { ALWAYS_GLOBAL_TOOLS } from './agentToolGroups'
 
 // 只读工具：只读模式只允许查看，不产生任何写入
 export const READ_ONLY_TOOLS = [
@@ -121,10 +122,10 @@ export const READ_ONLY_MODE_IDS = ['plan']
 
 export const isReadOnlyMode = (modeId) => READ_ONLY_MODE_IDS.includes(findAgentMode(modeId).id)
 
-// 模式决定本轮可用工具：null 表示不限制；提问与切换入口始终保留
+// 模式决定本轮可用工具：null 表示不限制；提问、切换与懒加载入口始终保留
 export const resolveAllowedTools = (modeId) => {
   const mode = findAgentMode(modeId)
-  return mode.tools ? new Set([...mode.tools, ASK_USER_TOOL]) : null
+  return mode.tools ? new Set([...mode.tools, ASK_USER_TOOL, ...ALWAYS_GLOBAL_TOOLS]) : null
 }
 
 // 工具名必须真实存在，避免模式配置写错后静默失效

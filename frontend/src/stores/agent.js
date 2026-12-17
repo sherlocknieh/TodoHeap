@@ -5,7 +5,7 @@ import { useAuthStore } from './auth'
 import { useTodoStore } from './todos'
 import { useScheduleStore } from './schedules'
 import { useLlmStore } from './llm'
-import { createAgentToolRunner, CHOICE_TOOLS, CONFIRM_TOOLS, DESTRUCTIVE_TOOLS } from '@/lib/agentTools'
+import { createAgentToolRunner, AGENT_TOOL_LABELS, CHOICE_TOOLS, CONFIRM_TOOLS, DESTRUCTIVE_TOOLS } from '@/lib/agentTools'
 import {
   cloneDefaultSkills,
   createSkill,
@@ -29,6 +29,7 @@ import {
   forgetMcpSession,
   isMcpReadOnlyTool,
   isMcpToolName,
+  mcpToolLabel,
   mcpToolName,
   normalizeMcpServer,
   normalizeMcpServers,
@@ -36,6 +37,7 @@ import {
   saveMcpServers
 } from '@/lib/mcpServers'
 import { DEFAULT_AGENT_MODE, findAgentMode, isReadOnlyMode, resolveAllowedTools } from '@/lib/agentModes'
+import { defaultToolGroup, isAlwaysGlobalTool, isGlobalTool, normalizeToolGroups } from '@/lib/agentToolGroups'
 import { DEFAULT_ROLE_PROMPT, normalizeSystemPrompt, resolveRolePrompt } from '@/lib/agentPrompt'
 
 const STORAGE_PREFIX = 'todoheap.agent.v2.'
@@ -89,6 +91,7 @@ const buildSystemPrompt = ({ selectedTaskId = null, mentions = [], mode = DEFAUL
 当前本地时间：${formatNow()}
 ${selectedTaskId != null ? `用户当前在界面上选中了任务 id ${selectedTaskId}；用户说“这个任务”时优先指它，但执行写操作前先用 get_todo 确认。` : ''}${formatMentions(mentions)}${formatMcpServers(mcpServers)}${findAgentMode(mode).prompt ? `\n${findAgentMode(mode).prompt}\n` : ''}
 工具使用规则：
+- 每次只直接提供「全局组」工具；需要某类能力但当前工具列表里找不到时，先调用 list_tools 查看可加载的工具，再调用 load_tools 加载所需工具名，加载后本轮即可调用。
 - 涉及数据的问题先调用工具获取真实数据，不要凭空编造任务 id 或内容。
 - id 必须来自工具返回结果；不确定 id 时先用 list_todos 或 list_trash 查找。
 - 刚创建的任务 id 可能从本地临时值变为服务器 id；若后续更新失败，先用 list_todos 重新确认。
@@ -290,6 +293,9 @@ export const useAgentStore = defineStore('agent', () => {
   const skillsError = ref('')
   const systemPrompt = ref('')
   const systemPromptError = ref('')
+  // 工具分组覆盖：{ 工具名: 'global' | 'lazy' }，空对象表示使用默认分组
+  const toolGroups = ref({})
+  const toolGroupsError = ref('')
   // MCP 服务按账号存本机浏览器：地址与令牌不上传，换设备需要重新配置
   const mcpServers = ref([])
   const mcpBusyId = ref('')
@@ -347,9 +353,11 @@ export const useAgentStore = defineStore('agent', () => {
         const latest = await fetchUserSettings(userId)
         if (!latest.success) throw latest.error || new Error('读取用户设置失败')
         const merged = { ...latest.data, ...patch }
-    // 保存空值或默认文本时移除字段，回退到内置默认角色定义
-    if (merged.systemPrompt === '') delete merged.systemPrompt
-    const saved = await saveUserSettings(userId, merged)
+        // 保存空值或默认文本时移除字段，回退到内置默认角色定义
+        if (merged.systemPrompt === '') delete merged.systemPrompt
+        // 没有任何分组覆盖时移除字段，避免存空对象
+        if (patch.toolGroups && !Object.keys(patch.toolGroups).length) delete merged.toolGroups
+        const saved = await saveUserSettings(userId, merged)
         if (!saved.success) throw saved.error || new Error('保存用户设置失败')
         errorRef.value = ''
       })
@@ -372,6 +380,25 @@ export const useAgentStore = defineStore('agent', () => {
     return next
   }
 
+  // 手动改分组：只记录与默认分组不同的覆盖项，存进用户设置并影响后续请求
+  const setToolGroup = (name, group) => {
+    if (typeof name !== 'string' || !name || isAlwaysGlobalTool(name)) return
+    const next = { ...toolGroups.value }
+    if (group === 'default' || group === defaultToolGroup(name)) delete next[name]
+    else next[name] = group
+    const normalized = normalizeToolGroups(next)
+    if (JSON.stringify(normalized) === JSON.stringify(toolGroups.value)) return
+    toolGroups.value = normalized
+    persistSettings({ toolGroups: normalized }, toolGroupsError, '工具分组保存失败，请检查网络后重试')
+  }
+
+  // 一键恢复默认分组：清空全部覆盖项
+  const resetToolGroups = () => {
+    if (!Object.keys(toolGroups.value).length) return
+    toolGroups.value = {}
+    persistSettings({ toolGroups: {} }, toolGroupsError, '工具分组保存失败，请检查网络后重试')
+  }
+
   // 已保存过设置就恢复技能与系统提示词；技能从未保存则保留内置默认技能
   const loadUserSettings = async (userId) => {
     const key = userId || 'anon'
@@ -379,6 +406,7 @@ export const useAgentStore = defineStore('agent', () => {
     settingsLoadedFor = key
     skills.value = cloneDefaultSkills()
     systemPrompt.value = ''
+    toolGroups.value = {}
     if (!userId) return
 
     const revision = settingsRevision
@@ -406,6 +434,7 @@ export const useAgentStore = defineStore('agent', () => {
       : cloneDefaultSkills()
     const storedPrompt = normalizeSystemPrompt(result.data?.systemPrompt)
     systemPrompt.value = storedPrompt === DEFAULT_ROLE_PROMPT ? '' : storedPrompt
+    toolGroups.value = normalizeToolGroups(result.data?.toolGroups)
   }
 
   const addSkill = (draft) => {
@@ -847,6 +876,31 @@ export const useAgentStore = defineStore('agent', () => {
     let turnFailed = false
 
     try {
+      // 工具集只由模式决定；模式可能被 switch_mode 改掉，每步重新解析
+      // MCP 外部工具不受模式清单限制，只读模式仅保留声明了 readOnlyHint 的那些
+      const resolveAllowedDefinitions = (modeId, definitions) => {
+        const allowed = resolveAllowedTools(modeId)
+        if (!allowed) return definitions
+        const readOnlyMode = isReadOnlyMode(modeId)
+        return definitions.filter((definition) => {
+          const name = definition.function.name
+          if (allowed.has(name)) return true
+          if (!isMcpToolName(name)) return false
+          return !readOnlyMode || isMcpReadOnlyTool(mcpServers.value, name)
+        })
+      }
+      // 本轮通过 load_tools 加载的懒加载工具，仅在本轮后续请求生效
+      const loadedTools = new Set()
+      const readDefinitions = () => runner.definitions
+      const resolveTools = (modeId) => {
+        const allowedDefinitions = resolveAllowedDefinitions(modeId, readDefinitions())
+        // 懒加载组的工具没被加载前不下发；已加载的始终可用
+        return allowedDefinitions.filter((definition) => {
+          const name = definition.function.name
+          return isGlobalTool(name, toolGroups.value) || loadedTools.has(name)
+        })
+      }
+
       const runner = createAgentToolRunner({
         todoStore: useTodoStore(),
         scheduleStore: useScheduleStore(),
@@ -854,6 +908,34 @@ export const useAgentStore = defineStore('agent', () => {
         llmStore: llm,
         // 工具定义随服务配置变化，运行时再读，避免拿到旧快照
         mcpServers: () => mcpServers.value,
+        toolLazy: {
+          list: () => resolveAllowedDefinitions(activeMode.value, readDefinitions())
+            .filter((definition) => !isGlobalTool(definition.function.name, toolGroups.value) && !loadedTools.has(definition.function.name))
+            .map((definition) => {
+              const name = definition.function.name
+              return {
+                name,
+                label: isMcpToolName(name) ? mcpToolLabel(name) : (AGENT_TOOL_LABELS[name] || name),
+                description: definition.function.description || ''
+              }
+            }),
+          load: (names) => {
+            const allowed = new Set(
+              resolveAllowedDefinitions(activeMode.value, readDefinitions()).map((definition) => definition.function.name)
+            )
+            const loaded = []
+            const unavailable = []
+            names.forEach((name) => {
+              if (!allowed.has(name) || isGlobalTool(name, toolGroups.value)) {
+                unavailable.push(name)
+                return
+              }
+              loadedTools.add(name)
+              loaded.push(name)
+            })
+            return { loaded, unavailable }
+          }
+        },
         agentStore: {
           skills,
           addSkill,
@@ -871,20 +953,6 @@ export const useAgentStore = defineStore('agent', () => {
           get activeMode() { return activeMode.value }
         }
       })
-      // 工具集只由模式决定；模式可能被 switch_mode 改掉，每步重新解析
-      // MCP 外部工具不受模式清单限制，只读模式仅保留声明了 readOnlyHint 的那些
-      const resolveTools = (modeId) => {
-        const allowed = resolveAllowedTools(modeId)
-        if (!allowed) return runner.definitions
-        const readOnlyMode = isReadOnlyMode(modeId)
-        return runner.definitions.filter((definition) => {
-          const name = definition.function.name
-          if (allowed.has(name)) return true
-          if (!isMcpToolName(name)) return false
-          return !readOnlyMode || isMcpReadOnlyTool(mcpServers.value, name)
-        })
-      }
-
       for (let step = 0; step < MAX_STEPS; step += 1) {
         if (signal.aborted || !isCurrentSession()) break
 
@@ -1143,6 +1211,10 @@ export const useAgentStore = defineStore('agent', () => {
     skillsError,
     systemPrompt,
     systemPromptError,
+    toolGroups,
+    toolGroupsError,
+    setToolGroup,
+    resetToolGroups,
     init,
     send,
     stop,

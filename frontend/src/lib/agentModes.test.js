@@ -12,6 +12,7 @@ import {
   isValidModeTools,
   resolveAllowedTools
 } from './agentModes'
+import { ALWAYS_GLOBAL_TOOLS } from './agentToolGroups'
 
 describe('agentModes', () => {
   it('模式配置里的工具名都真实存在', () => {
@@ -37,10 +38,11 @@ describe('agentModes', () => {
     expect(findAgentMode('unknown').id).toBe('plan')
   })
 
-  it('单域模式只给本域工具，切换与提问入口始终保留', () => {
-    expect([...resolveAllowedTools('list')]).toEqual([...TODO_TOOLS, MODE_SWITCH_TOOL, ASK_USER_TOOL])
-    expect([...resolveAllowedTools('schedule')]).toEqual([...SCHEDULE_TOOLS, MODE_SWITCH_TOOL, ASK_USER_TOOL])
-    expect([...resolveAllowedTools('settings')]).toEqual([...SETTINGS_TOOLS, MODE_SWITCH_TOOL, ASK_USER_TOOL])
+  it('单域模式只给本域工具，切换、提问与懒加载入口始终保留', () => {
+    const common = [MODE_SWITCH_TOOL, ASK_USER_TOOL, ...ALWAYS_GLOBAL_TOOLS]
+    expect([...resolveAllowedTools('list')]).toEqual([...TODO_TOOLS, ...common])
+    expect([...resolveAllowedTools('schedule')]).toEqual([...SCHEDULE_TOOLS, ...common])
+    expect([...resolveAllowedTools('settings')]).toEqual([...SETTINGS_TOOLS, ...common])
   })
 
   it('全能模式不限制工具', () => {

@@ -380,6 +380,28 @@ export const AGENT_TOOL_DEFINITIONS = [
       parameters: objectSchema({})
     }
   },
+  {
+    type: 'function',
+    function: {
+      name: 'list_tools',
+      description: '列出当前模式允许但尚未加载的工具（懒加载组）及用途。需要某类操作却看不到对应工具时，先调用它查看可加载的工具名。',
+      parameters: objectSchema({})
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'load_tools',
+      description: '按名称加载懒加载组的工具定义，加载后本轮后续请求即可调用这些工具。名称必须来自 list_tools 返回结果。',
+      parameters: objectSchema({
+        names: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '要加载的工具名列表，一次可加载多个'
+        }
+      }, ['names'])
+    }
+  },
 ]
 
 // 工具中文名同时供聊天记录与技能编辑使用，保持展示文案只有一处
@@ -411,7 +433,9 @@ export const AGENT_TOOL_LABELS = {
   delete_skill: '删除技能',
   update_system_prompt: '修改系统提示词',
   rotate_calendar_feed: '重置日历订阅',
-  disable_calendar_feed: '关闭日历订阅'
+  disable_calendar_feed: '关闭日历订阅',
+  list_tools: '查看可加载工具',
+  load_tools: '加载工具'
 }
 
 export const AGENT_TOOL_NAMES = AGENT_TOOL_DEFINITIONS.map((definition) => definition.function.name)
@@ -504,7 +528,7 @@ const serializeSchedule = (schedule) => ({
   todo_id: schedule.todo_id ?? null
 })
 
-export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llmStore, agentStore, mcpServers }) => {
+export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llmStore, agentStore, mcpServers, toolLazy }) => {
   // 已启用的 MCP 服务把外部工具接进同一套循环，模式过滤只作用于内置工具
   const readMcpServers = () => (typeof mcpServers === 'function' ? mcpServers() : [])
 
@@ -1068,6 +1092,27 @@ export const createAgentToolRunner = ({ todoStore, scheduleStore, authStore, llm
       const result = await disableCalendarFeed(userId, latest.success ? latest.data : {})
       if (!result.success) throw new Error(result.error?.message || '关闭日历订阅失败')
       return { ok: true, disabled: true }
+    },
+
+    // 懒加载工具只返回名称与用途，模型据此决定加载哪些
+    async list_tools() {
+      if (!toolLazy?.list) throw new Error('工具懒加载不可用')
+      const tools = toolLazy.list()
+      return { ok: true, count: tools.length, tools }
+    },
+
+    // 加载后的工具从本轮下一次请求起随 tools 字段下发，同一轮后续步骤可直接调用
+    async load_tools(args) {
+      if (!toolLazy?.load) throw new Error('工具懒加载不可用')
+      const names = (Array.isArray(args.names) ? args.names : [args.names])
+        .map((name) => String(name ?? '').trim())
+        .filter(Boolean)
+      if (!names.length) throw new Error('请提供要加载的工具名')
+      const { loaded, unavailable } = toolLazy.load(names)
+      if (!loaded.length) {
+        throw new Error(`没有可加载的工具：${names.join('、')}；先调用 list_tools 查看可加载工具`)
+      }
+      return { ok: true, loaded, ...(unavailable.length ? { unavailable } : {}) }
     }
   }
 

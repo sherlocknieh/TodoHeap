@@ -471,6 +471,23 @@ describe('createAgentToolRunner', () => {
     expect(missing.error).toContain('prompt')
   })
 
+  it('懒加载入口工具默认存在，未接分组上下文时给出可读错误', async () => {
+    expect(AGENT_TOOL_NAMES).toContain('list_tools')
+    expect(AGENT_TOOL_NAMES).toContain('load_tools')
+
+    const listed = await runner.run('list_tools', {})
+    expect(listed.ok).toBe(false)
+    expect(listed.error).toContain('工具懒加载不可用')
+
+    const loaded = await runner.run('load_tools', { names: ['create_schedule'] })
+    expect(loaded.ok).toBe(false)
+  })
+
+  it('按真实定义列表下发时，list_tools 与 load_tools 始终是工具名清单的一部分', () => {
+    expect([...DESTRUCTIVE_TOOLS].every((name) => AGENT_TOOL_NAMES.includes(name))).toBe(true)
+    expect([...CONFIRM_TOOLS].every((name) => AGENT_TOOL_NAMES.includes(name))).toBe(true)
+  })
+
   it('技能可增删改，删除后从列表消失', async () => {
     const created = await runner.run('create_skill', { name: '周复盘', prompt: '总结本周完成情况' })
     expect(created.ok).toBe(true)

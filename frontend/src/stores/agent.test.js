@@ -641,7 +641,7 @@ describe('useAgentStore', () => {
     expect(agent.messages[0].mentions).toHaveLength(2)
   })
 
-  it('只读模式只发送只读工具与规划提示词', async () => {
+  it('只读模式只发送只读全局工具与规划提示词', async () => {
     mocks.chat.mockResolvedValueOnce({ content: '建议先拆成三步。', tool_calls: [] })
 
     const agent = useAgentStore()
@@ -650,8 +650,9 @@ describe('useAgentStore', () => {
 
     const request = mocks.chat.mock.calls[0][0]
     const toolNames = request.tools.map((tool) => tool.function.name)
-    expect(toolNames).toEqual(['list_todos', 'get_todo', 'list_trash', 'list_schedules', 'ask_user', 'switch_mode', 'list_app_settings'])
+    expect(toolNames).toEqual(['list_todos', 'get_todo', 'list_schedules', 'ask_user', 'switch_mode', 'list_tools', 'load_tools'])
     expect(toolNames).not.toContain('create_todo')
+    expect(toolNames).not.toContain('list_trash')
     expect(request.messages[0].content).toContain('只读模式')
   })
 
@@ -700,8 +701,9 @@ describe('useAgentStore', () => {
     expect(agent.activeMode).toBe('plan')
     expect(agent.messages[1].content).toContain('计划如下')
     const secondTools = mocks.chat.mock.calls[1][0].tools.map((tool) => tool.function.name)
-    expect(secondTools).toContain('create_schedule')
     expect(secondTools).toContain('create_todo')
+    // 日程工具默认在懒加载组，需要时通过 list_tools / load_tools 加载
+    expect(secondTools).not.toContain('create_schedule')
   })
 
   it('只读模式切出后本轮正常结束回到只读模式，用户取消提问则保留新模式', async () => {
@@ -753,6 +755,78 @@ describe('useAgentStore', () => {
     await pending
 
     expect(agent.activeMode).toBe('list')
+  })
+
+  it('懒加载工具默认不下发，list_tools 列出可加载工具，load_tools 加载后本轮可用', async () => {
+    mocks.chat
+      .mockResolvedValueOnce(toolCallResponse('list_tools', {}))
+      .mockResolvedValueOnce(toolCallResponse('load_tools', { names: ['create_schedule'] }))
+      .mockResolvedValueOnce({ content: '已创建日程。', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    agent.setMode('build')
+    await agent.send('帮我建一条日程')
+
+    const firstTools = mocks.chat.mock.calls[0][0].tools.map((item) => item.function.name)
+    expect(firstTools).not.toContain('create_schedule')
+    expect(firstTools).toContain('list_tools')
+    expect(firstTools).toContain('load_tools')
+
+    const listed = agent.messages[1].toolCalls[0].result
+    expect(listed.tools.some((item) => item.name === 'create_schedule')).toBe(true)
+    expect(listed.tools.every((item) => item.description && item.label)).toBe(true)
+
+    const loaded = agent.messages[2].toolCalls[0].result
+    expect(loaded.loaded).toEqual(['create_schedule'])
+    const thirdTools = mocks.chat.mock.calls[2][0].tools.map((item) => item.function.name)
+    expect(thirdTools).toContain('create_schedule')
+  })
+
+  it('load_tools 拒绝当前模式或分组外的工具', async () => {
+    mocks.chat
+      .mockResolvedValueOnce(toolCallResponse('load_tools', { names: ['create_schedule'] }))
+      .mockResolvedValueOnce({ content: '当前模式不行。', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    await agent.send('帮我建一条日程')
+
+    const toolResult = agent.messages[1].toolCalls[0]
+    expect(toolResult.status).toBe('error')
+    expect(String(toolResult.result.error)).toContain('list_tools')
+    // 只读模式下不允许加载写操作工具
+    expect(mocks.chat.mock.calls[1][0].tools.map((item) => item.function.name)).not.toContain('create_schedule')
+  })
+
+  it('手动把工具改成全局组后每次请求直接下发，改回默认分组恢复懒加载', async () => {
+    mocks.fetchUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.saveUserSettings.mockResolvedValue({ success: true, data: {} })
+    mocks.chat.mockResolvedValue({ content: '好的', tool_calls: [] })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    agent.setMode('build')
+    agent.setToolGroup('create_schedule', 'global')
+    expect(agent.toolGroups).toEqual({ create_schedule: 'global' })
+    await vi.waitFor(() => expect(mocks.saveUserSettings).toHaveBeenCalledWith('user-1',
+      expect.objectContaining({ toolGroups: { create_schedule: 'global' } })))
+
+    await agent.send('帮我建一条日程')
+    expect(mocks.chat.mock.calls[0][0].tools.map((item) => item.function.name)).toContain('create_schedule')
+
+    agent.setToolGroup('create_schedule', 'default')
+    expect(agent.toolGroups).toEqual({})
+    await agent.send('再建一条')
+    expect(mocks.chat.mock.calls[1][0].tools.map((item) => item.function.name)).not.toContain('create_schedule')
+  })
+
+  it('初始化时从用户设置恢复工具分组', async () => {
+    mocks.fetchUserSettings.mockResolvedValue({ success: true, data: { toolGroups: { create_schedule: 'global' } } })
+
+    const agent = useAgentStore()
+    agent.init('user-1')
+    await vi.waitFor(() => expect(agent.toolGroups).toEqual({ create_schedule: 'global' }))
   })
 
   it('ask_user 弹出选择面板，点选结果作为工具结果继续本轮', async () => {

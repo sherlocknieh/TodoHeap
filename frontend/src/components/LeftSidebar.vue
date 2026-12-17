@@ -16,10 +16,14 @@ import {
   findMcpPreset,
   findPresetServer,
   isTokenFresh,
-  markPendingPreset
+  markPendingPreset,
+  mcpToolLabel,
+  mcpToolName
 } from '@/lib/mcpServers'
 import { readDidaAuth, startDidaAuthorize } from '@/lib/didaMcp'
 import { AGENT_MODES } from '@/lib/agentModes'
+import { AGENT_TOOL_LABELS, AGENT_TOOL_NAMES } from '@/lib/agentTools'
+import { ALWAYS_GLOBAL_TOOLS, TOOL_GROUP_OPTIONS, isAlwaysGlobalTool, toolGroupOf } from '@/lib/agentToolGroups'
 import { DEFAULT_ROLE_PROMPT, MAX_SYSTEM_PROMPT, isCustomRolePrompt } from '@/lib/agentPrompt'
 import { persistedRef, SIDEBAR_FLOAT_BREAKPOINT } from '@/utils/uiState'
 import { useResizablePanel, useResizableHeight } from '@/utils/resizablePanel'
@@ -118,6 +122,7 @@ const collapsedSections = persistedRef('sidebar-sections', {
   sessions: false,
   skills: false,
   mcp: false,
+  tools: false,
   systemPrompt: false
 }, {
   validate: (value) => value && typeof value === 'object'
@@ -135,7 +140,7 @@ const expandSection = (key) => {
 const SIDEBAR_SECTIONS = {
   list: ['views'],
   schedule: ['overview', 'info'],
-  ai: ['sessions', 'mcp', 'skills', 'systemPrompt']
+  ai: ['sessions', 'mcp', 'skills', 'tools', 'systemPrompt']
 }
 const SECONDARY_SECTION_HEIGHT = 192
 
@@ -349,6 +354,39 @@ const attachSkill = (skill) => {
   agent.useSkill(skill.id)
   closeOnNarrowScreen()
 }
+
+// 工具管理：内置工具按 AGENT_TOOL_NAMES 顺序排列，MCP 工具按启用服务的快照追加
+const toolGroupRows = computed(() => {
+  const builtIn = AGENT_TOOL_NAMES
+    .filter((name) => !ALWAYS_GLOBAL_TOOLS.includes(name))
+    .map((name) => ({
+      name,
+      label: AGENT_TOOL_LABELS[name] || name,
+      group: toolGroupOf(name, agent.toolGroups),
+      locked: isAlwaysGlobalTool(name)
+    }))
+  const mcp = agent.mcpServers
+    .filter((server) => server.enabled)
+    .flatMap((server) => (server.tools || []).map((tool) => {
+      const name = mcpToolName(server, tool.name)
+      return {
+        name,
+        label: mcpToolLabel(name),
+        group: toolGroupOf(name, agent.toolGroups),
+        locked: false
+      }
+    }))
+  return [...builtIn, ...mcp]
+})
+
+const toolGlobalCount = computed(() => toolGroupRows.value.filter((row) => row.group === 'global').length)
+
+const setToolGroup = (row, group) => {
+  agent.setToolGroup(row.name, group)
+}
+
+// 一键恢复默认分组，清空全部覆盖项
+const resetToolGroups = () => agent.resetToolGroups()
 
 const startNewMcp = () => {
   mcpFormError.value = ''
@@ -941,6 +979,49 @@ const switchView = (view) => {
             </ul>
             <p v-if="agent.skillsError" class="px-2 pt-1 text-[11px] leading-4 text-rose-600 dark:text-rose-400">
               {{ agent.skillsError }}
+            </p>
+          </div>
+        </section>
+
+        <!-- 工具管理：每个工具可在「全局 / 懒加载」之间切换，全局组每次请求直接下发 -->
+        <section class="flex flex-col min-h-0"
+          :class="sectionClass('tools')" :style="sectionStyle('tools')">
+          <div :ref="sectionHeaderRef.tools" class="shrink-0 flex items-center gap-1 border-t border-hairline pl-1 pr-2 pt-2 dark:border-hairline-dark">
+            <button class="flex-1 flex items-center gap-1 py-1 rounded text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors"
+              :aria-expanded="!collapsedSections.tools" @click="toggleSection('tools')">
+              <AppIcon :name="collapsedSections.tools ? 'chevronRight' : 'chevronDown'" :size="12" class="opacity-70" />
+              <span class="eyebrow">工具</span>
+              <span class="font-mono text-[10px] text-neutral-400 dark:text-neutral-500">{{ toolGlobalCount }}/{{ toolGroupRows.length }}</span>
+            </button>
+            <button class="p-1 -mr-1 rounded text-neutral-400 hover:bg-accent-50 hover:text-accent-700 dark:hover:bg-accent-500/10 dark:hover:text-accent-300 transition-colors"
+              title="恢复默认分组" @click="resetToolGroups">
+              <AppIcon name="refresh" :size="14" />
+            </button>
+          </div>
+
+          <div :inert="collapsedSections.tools || undefined" class="flex-1 min-h-0 overflow-auto space-y-0.5">
+            <p class="px-2 pb-1 text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">
+              全局组每次请求直接提供给模型；懒加载组由模型按需通过 list_tools / load_tools 加载。
+            </p>
+            <ul class="space-y-0.5">
+              <li v-for="row in toolGroupRows" :key="row.name"
+                class="flex items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-accent-50/70 dark:hover:bg-accent-500/[0.06]">
+                <span class="min-w-0 flex-1 truncate px-1 text-sm text-neutral-700 dark:text-neutral-300"
+                  :title="row.name">{{ row.label }}</span>
+                <div class="flex shrink-0 gap-0.5">
+                  <button v-for="option in TOOL_GROUP_OPTIONS" :key="option.id" type="button"
+                    class="rounded px-1 py-0.5 text-[10px] transition-colors"
+                    :class="row.group === option.id
+                      ? 'bg-accent-100 text-accent-800 dark:bg-accent-500/20 dark:text-accent-200'
+                      : 'text-neutral-400 hover:text-accent-700 dark:hover:text-accent-300'"
+                    :title="option.hint" @click="setToolGroup(row, option.id)">
+                    {{ option.label }}
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <p v-if="agent.toolGroupsError" class="px-2 pt-1 text-[11px] leading-4 text-rose-600 dark:text-rose-400">
+              {{ agent.toolGroupsError }}
             </p>
           </div>
         </section>

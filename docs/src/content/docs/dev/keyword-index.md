@@ -117,6 +117,7 @@ title: 关键词索引
 | 上下文构成 / 占比 / 这一轮用了什么 / JSON 自动换行 / 字段太长看不到 | `components/AgentContextPanel.vue` | AI 视图右栏复用详情面板位置；头部换行图标切换源码块折行，偏好存 `ai-context-wrap` |
 | 模型接入 / API Key / 测试连接 | `components/ProviderSettings.vue`；`stores/llm.js`；`lib/llmProvider.js` | 密钥只存浏览器本地 |
 | ask_user / 让用户选一个 | `lib/agentTools.js` `ask_user` | Agent 工具内的选择面板 |
+| 工具管理 / 工具分组 / 全局组 / 懒加载组 / 工具懒加载 / 按需加载工具 | `components/LeftSidebar.vue`「工具」分区 `toolGroupRows`、`setToolGroup`；`lib/agentToolGroups.js`；`lib/agentTools.js` `list_tools`、`load_tools`；`stores/agent.js` `toolGroups` | 每次请求只下发全局组工具，懒加载组由模型通过 `list_tools` / `load_tools` 按需加载；侧栏「工具」分区可逐个切换分组并恢复默认，覆盖项存 `user_settings.settings.toolGroups` |
 
 ## 日程
 
