@@ -1,16 +1,15 @@
 <template>
   <div class="flex h-full min-h-0 flex-col text-neutral-900 dark:text-neutral-100"
     @click.capture="handleRowClickCapture" @mousedown.capture="handleRowMouseDownCapture">
-    <!-- 快速添加 / 搜索：同一个输入框复用，固定在列表底部（Teleport 到 Todo.vue 的「待办底栏」），左侧圆钮切换新建与搜索；min-h 保持两种模式同高 -->
-    <Teleport defer to="#main-bottom-bar">
-      <!-- 外层内距与列表内容一致，卡片再用 ml-[22px] 与任务行左缘对齐 -->
-      <div class="mx-auto w-full max-w-3xl px-8 pb-4">
-        <!-- 搜索结果数：贴着底部输入框提示命中，不挤占列表 -->
-        <p v-if="isSearching" class="mb-1.5 ml-[22px] text-xs text-neutral-400 dark:text-neutral-500">
-          找到 <span class="font-mono">{{ searchMatchCount }}</span> 项匹配任务
-        </p>
-        <div
-          class="ml-[22px] flex min-h-[42px] items-center gap-2.5 rounded-lg border border-hairline bg-surface py-1.5 pl-2 pr-1.5 shadow-[0_1px_2px_rgb(6_80_48/0.05)] transition-[border-color,box-shadow] focus-within:border-accent-500 focus-within:shadow-[0_3px_10px_rgb(6_80_48/0.09)] dark:border-hairline-dark dark:bg-surface-dark dark:shadow-none dark:focus-within:border-accent-500/60">
+    <!-- 「快速添加 / 搜索：同一个输入框复用」：固定在列表顶部滚动区外（机制见 docs/src/content/docs/features/views.md「任务表」），左侧圆钮切换新建与搜索；min-h 保持两种模式同高 -->
+    <div class="shrink-0 pt-4 pb-3">
+      <!-- 搜索结果数：贴着顶部输入框上方提示命中，不挤占列表 -->
+      <p v-if="isSearching" class="mb-1.5 ml-[22px] text-xs text-neutral-400 dark:text-neutral-500">
+        找到 <span class="font-mono">{{ searchMatchCount }}</span> 项匹配任务
+      </p>
+      <!-- 卡片用 ml-[22px] 与任务行左缘对齐 -->
+      <div
+        class="ml-[22px] flex min-h-[42px] items-center gap-2.5 rounded-lg border border-hairline bg-surface py-1.5 pl-2 pr-1.5 shadow-[0_1px_2px_rgb(6_80_48/0.05)] transition-[border-color,box-shadow] focus-within:border-accent-500 focus-within:shadow-[0_3px_10px_rgb(6_80_48/0.09)] dark:border-hairline-dark dark:bg-surface-dark dark:shadow-none dark:focus-within:border-accent-500/60">
           <!-- 「模式切换」：虚线圈里的 + 表示新建，放大镜表示搜索 -->
           <button type="button"
             class="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] border-dashed transition-colors"
@@ -56,7 +55,6 @@
           </button>
         </div>
       </div>
-    </Teleport>
 
     <!-- 错误提示 -->
     <section v-if="errorText" class="mt-3 flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400">
@@ -77,13 +75,13 @@
         <AppIcon name="check" :size="18" />
       </div>
       <p class="mt-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">还没有任务</p>
-      <p class="mt-1 text-xs text-neutral-400 dark:text-neutral-500">在下方写下第一件事，回车即可添加</p>
+      <p class="mt-1 text-xs text-neutral-400 dark:text-neutral-500">在上方写下第一件事，回车即可添加</p>
     </section>
 
     <!-- 任务列表：待办与已完成放在同一个滚动列表里，分组标题像回收站日期标题一样点击折叠 -->
     <div v-else-if="!loading" class="flex min-h-0 flex-1 flex-col">
       <div ref="listScrollRef" class="min-h-0 flex-1 overflow-auto" @scroll.passive="saveListScroll">
-        <div class="space-y-5 pt-5">
+        <div class="space-y-5 pb-4">
           <!-- 「待办折叠栏」：标题行贴在本组上方，收起只留标题与右侧操作 -->
           <section v-if="allCount">
             <div class="flex items-center gap-1 pb-1">
@@ -666,7 +664,7 @@ const clearSearch = () => {
   nextTick(() => addInputRef.value?.focus())
 }
 
-// 「待办」标题栏的添加按钮：专注底部添加栏；搜索态先切回新建再聚焦
+// 「待办」标题栏的添加按钮：专注顶部添加栏；搜索态先切回新建再聚焦
 const focusAddInput = () => {
   if (addMode.value !== 'add') {
     addMode.value = 'add'
