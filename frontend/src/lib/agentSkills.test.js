@@ -40,20 +40,23 @@ describe('agentSkills', () => {
 
   it('技能只绑定已知模式，未知模式回退到默认模式', () => {
     const [bound, unknown, follow] = normalizeSkills([
-      { id: 'a', name: '只看任务', prompt: '列出任务', mode: 'list' },
+      { id: 'a', name: '只读分析', prompt: '列出任务', mode: 'plan' },
       { id: 'b', name: '写错的模式', prompt: '指令', mode: 'nope' },
       { id: 'c', name: '跟随会话', prompt: '指令' }
     ])
-    expect(bound.mode).toBe('list')
+    expect(bound.mode).toBe('plan')
     expect(unknown.mode).toBe('plan')
     expect(follow.mode).toBe('')
   })
 
   it('绑定已删除模式的技能按原权限落到全能模式', () => {
-    const [byBoth] = normalizeSkills([
-      { id: 'a', name: '任务与日程', prompt: '指令', mode: 'list-schedule' }
+    const skills = normalizeSkills([
+      { id: 'a', name: '任务与日程', prompt: '指令', mode: 'list-schedule' },
+      { id: 'b', name: '清单', prompt: '指令', mode: 'list' },
+      { id: 'c', name: '日程', prompt: '指令', mode: 'schedule' },
+      { id: 'd', name: '设置', prompt: '指令', mode: 'settings' }
     ])
-    expect(byBoth.mode).toBe('build')
+    expect(skills.map((skill) => skill.mode)).toEqual(['build', 'build', 'build', 'build'])
   })
 
   it('新建技能带唯一 id', () => {

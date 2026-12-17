@@ -100,7 +100,7 @@ AI 辅助的任务管理应用：Vue 3 前端 + Supabase（Postgres / Auth / Rea
 | `mcpServers.js` | 通用 MCP 服务：本机配置、内置预设（滴答清单一键添加）、JSON-RPC 握手、工具列举与调用、工具名映射 |
 | `llmProvider.js` | OpenAI 兼容服务预设、流式对话与工具调用解析 |
 | `agentTools.js` | Agent 工具定义与执行器：读写任务、日程、偏好，含 `ask_user` 选择面板与 `switch_mode` |
-| `agentModes.js` | 工作模式：只读模式 / 全能模式 / 清单读写 / 日程读写 / 设置读写，各自限定工具集与提示词；只读模式不可写 |
+| `agentModes.js` | 工作模式：只读模式 / 全能模式，各自限定工具集与提示词；只读模式不可写，旧单域模式兼容回退到全能模式 |
 | `agentSkills.js` | Agent 技能模型：默认技能、归一化与新建，技能只绑定工作模式 |
 | `agentPrompt.js` | 自定义系统提示词归一化与拼接格式 |
 | `agentImages.js` | 对话图片：读取、压缩与本地持久化；消息只留元数据，图片本体存 IndexedDB |

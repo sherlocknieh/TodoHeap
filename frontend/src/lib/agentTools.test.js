@@ -138,7 +138,7 @@ describe('createAgentToolRunner', () => {
       setItem: (key, value) => store.set(key, value),
       removeItem: (key) => store.delete(key)
     }
-    const skills = ref([{ id: 'global-optimize', name: '全局任务优化', icon: 'target', prompt: '优化任务', mode: 'list' }])
+    const skills = ref([{ id: 'global-optimize', name: '全局任务优化', icon: 'target', prompt: '优化任务', mode: 'build' }])
     llmStore = { config: { temperature: 0.2 }, update: vi.fn() }
     agentStore = {
       get skills() {

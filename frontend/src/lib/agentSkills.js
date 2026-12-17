@@ -22,7 +22,7 @@ export const DEFAULT_SKILLS = [
     name: '全局任务优化',
     icon: 'target',
     prompt: GLOBAL_OPTIMIZE_PROMPT,
-    mode: 'list'
+    mode: 'build'
   }
 ]
 

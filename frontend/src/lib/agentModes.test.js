@@ -5,9 +5,6 @@ import {
   ASK_USER_TOOL,
   MODE_SWITCH_TOOL,
   READ_ONLY_TOOLS,
-  SCHEDULE_TOOLS,
-  SETTINGS_TOOLS,
-  TODO_TOOLS,
   findAgentMode,
   isValidModeTools,
   resolveAllowedTools
@@ -23,26 +20,26 @@ describe('agentModes', () => {
     expect(DEFAULT_AGENT_MODE).toBe('plan')
     expect(findAgentMode('build').tools).toBeNull()
     expect(findAgentMode('plan').tools).toEqual([...READ_ONLY_TOOLS, MODE_SWITCH_TOOL])
-    expect(AGENT_MODES.map((mode) => mode.id)).toEqual(['plan', 'build', 'list', 'schedule', 'settings'])
+    expect(AGENT_MODES.map((mode) => mode.id)).toEqual(['plan', 'build'])
   })
 
   it('模式名称按读写范围命名', () => {
-    expect(AGENT_MODES.map((mode) => mode.label)).toEqual(['只读模式', '全能模式', '清单读写', '日程读写', '设置读写'])
+    expect(AGENT_MODES.map((mode) => mode.label)).toEqual(['只读模式', '全能模式'])
   })
 
   it('已移除的模式按原权限落到全能模式', () => {
-    expect(findAgentMode('list-schedule').id).toBe('build')
+    for (const legacy of ['list-schedule', 'list', 'schedule', 'settings']) {
+      expect(findAgentMode(legacy).id).toBe('build')
+    }
   })
 
   it('未知模式回退到默认模式', () => {
     expect(findAgentMode('unknown').id).toBe('plan')
   })
 
-  it('单域模式只给本域工具，切换、提问与懒加载入口始终保留', () => {
+  it('只读模式只给只读工具，切换、提问与懒加载入口始终保留', () => {
     const common = [MODE_SWITCH_TOOL, ASK_USER_TOOL, ...ALWAYS_GLOBAL_TOOLS]
-    expect([...resolveAllowedTools('list')]).toEqual([...TODO_TOOLS, ...common])
-    expect([...resolveAllowedTools('schedule')]).toEqual([...SCHEDULE_TOOLS, ...common])
-    expect([...resolveAllowedTools('settings')]).toEqual([...SETTINGS_TOOLS, ...common])
+    expect([...resolveAllowedTools('plan')]).toEqual([...READ_ONLY_TOOLS, ...common])
   })
 
   it('全能模式不限制工具', () => {

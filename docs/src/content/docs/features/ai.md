@@ -24,7 +24,7 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 工具 / 系统提示�
 
 - 分组：`lib/agentToolGroups.js`。默认全局组为 `list_todos`、`get_todo`、`create_todo`、`update_todo`、`complete_todo`、`list_schedules`、`ask_user`、`switch_mode` 与入口工具 `list_tools`、`load_tools`；其余内置工具与 MCP 工具默认懒加载。
 - 入口工具在任何模式都保留，且不受手动分组影响，始终全局。
-- 懒加载工具只在当前模式允许的范围内加载：只读模式只能加载只读工具，单域模式只能加载本域工具。
+- 懒加载工具只在当前模式允许的范围内加载：只读模式只能加载只读工具。
 - `list_tools` 返回当前可加载但尚未加载的工具名、中文名与用途；`load_tools` 按名称加载，加载后本轮后续请求即可调用，下一轮重新按全局组 + 入口工具下发。
 - 用户可在 AI 侧栏「工具」分区逐个工具切换「全局 / 懒加载」，右上角按钮一键恢复默认；覆盖项存 `user_settings.settings.toolGroups`，与默认分组相同的选择不写入。
 - 状态与动作：`stores/agent.js` 的 `toolGroups`、`setToolGroup`、`resetToolGroups`，初始化时随技能与系统提示词一起加载。
@@ -39,7 +39,7 @@ AI 入口的左侧栏按「对话 / MCP 服务 / 技能 / 工具 / 系统提示�
 - 默认角色文本为 `lib/agentPrompt.js` 的 `DEFAULT_ROLE_PROMPT`；拼接与归一化在 `normalizeSystemPrompt`、`resolveRolePrompt`、`normalizeCustomPrompt`、`formatCustomPrompt`；
 - 两个区域各自独立编辑保存，互不覆盖；与技能共用同一份用户设置 JSON，读写前先拉取最新值避免覆盖其他字段；
 - 状态与动作在 `stores/agent.js`：`systemPrompt`、`customPrompt`、`systemPromptError`、`saveSystemPrompt`、`saveCustomPrompt`，登录初始化时随技能一起加载；
-- Agent 工具 `update_system_prompt` 可分别传 `prompt`（角色定义，空串恢复默认）与 `custom_prompt`（自定义提示词，空串清空），属于 `CONFIRM_TOOLS`，需用户确认后才执行；`list_app_settings` 同时返回 `systemPrompt` 与 `customPrompt`；该工具只在设置读写与全能模式可用。
+- Agent 工具 `update_system_prompt` 可分别传 `prompt`（角色定义，空串恢复默认）与 `custom_prompt`（自定义提示词，空串清空），属于 `CONFIRM_TOOLS`，需用户确认后才执行；`list_app_settings` 同时返回 `systemPrompt` 与 `customPrompt`；该工具只在全能模式可用。
 
 ## 对话上下文面板
 

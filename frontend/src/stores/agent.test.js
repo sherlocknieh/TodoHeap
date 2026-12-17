@@ -597,16 +597,16 @@ describe('useAgentStore', () => {
 
     const agent = useAgentStore()
     agent.init('user-1')
-    const skill = agent.addSkill({ name: '只看任务', prompt: '列出全部任务', mode: 'list' })
-    expect(skill.mode).toBe('list')
+    const skill = agent.addSkill({ name: '只读分析', prompt: '列出全部任务', mode: 'plan' })
+    expect(skill.mode).toBe('plan')
 
     agent.useSkill(skill.id)
-    expect(agent.activeMode).toBe('list')
+    expect(agent.activeMode).toBe('plan')
     await agent.send('列出全部任务')
 
     const tools = mocks.chat.mock.calls[0][0].tools.map((item) => item.function.name)
-    expect(tools).toContain('create_todo')
-    expect(tools).not.toContain('create_schedule')
+    expect(tools).toContain('list_todos')
+    expect(tools).not.toContain('create_todo')
   })
 
   it('带图片的消息按多模态格式发送，图片本体不落 localStorage', async () => {
@@ -774,10 +774,10 @@ describe('useAgentStore', () => {
     const agent = useAgentStore()
     agent.init('user-1')
     const pending = agent.send('先聊聊')
-    agent.setMode('list')
+    agent.setMode('build')
     await pending
 
-    expect(agent.activeMode).toBe('list')
+    expect(agent.activeMode).toBe('build')
   })
 
   it('懒加载工具默认不下发，list_tools 列出可加载工具，load_tools 加载后本轮可用', async () => {
